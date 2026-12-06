@@ -51,8 +51,8 @@ export function ReferencePanel({ plan, onChange }: ReferencePanelProps): ReactNo
       <div>
         <p className="text-sm text-ink">References</p>
         <p className="mt-1 text-xs leading-relaxed text-ink-faint">
-          Attached to every shot they appear in. A photo holds a look far better than a description repeated across
-          separate generations.
+          Attached to every shot they appear in — including when render hops to another Google account after credits
+          run out. A photo holds a look far better than retyping the same prompt.
         </p>
       </div>
 

@@ -10,9 +10,13 @@ import type {
   Scene,
   ScenePlan
 } from '@shared/types'
-import { FlowCreditsExhaustedError } from './flow-provider'
+import { existsSync } from 'node:fs'
+import { basename } from 'node:path'
+import { FlowCreditsExhaustedError, isCreditsExhaustedMessage } from './flow-provider'
 import type { GenerationEngine } from './generation-engine'
-import { buildScenePrompt } from './scene-prompt'
+import { mimeTypeFor } from './attachments'
+import { fromMediaUrl } from './media-url'
+import { buildScenePrompt, resolveConsistencyLock } from './scene-prompt'
 import type { WorkspaceStore } from './store'
 
 /**
@@ -211,21 +215,26 @@ export class RenderQueue extends EventEmitter {
     const settings = this.deps.store.settings
     const index = plan.scenes.findIndex((item) => item.id === scene.id)
 
-    // Character photos for whoever is in this shot, plus the look references
-    // that apply to the whole video.
-    const references = [
+    // Character photos + plan style refs + the previous completed shot's frame.
+    // The continuity frame is what keeps look stable when the queue hops to
+    // another Google account mid-storyboard — Flow cannot see earlier shots
+    // otherwise, and the user never retypes the prompt.
+    const references = dedupeAttachments([
       ...plan.characters
         .filter((character) => scene.characterTags.includes(character.tag))
         .map((character) => character.referenceImage)
         .filter((image): image is AttachmentRef => Boolean(image)),
-      ...(plan.styleReferences ?? [])
-    ]
+      ...(plan.styleReferences ?? []),
+      ...this.continuityReferences(plan, index)
+    ])
 
     const generation = await this.deps.engine.run({
       request: {
         projectId: job.projectId,
         accountId: account.id,
-        prompt: buildScenePrompt(scene, plan.characters as Character[]),
+        prompt: buildScenePrompt(scene, plan.characters as Character[], {
+          consistencyLock: resolveConsistencyLock(plan)
+        }),
         mode: 'video',
         inputMode: 'ingredients',
         aspectRatio: plan.aspectRatio,
@@ -267,15 +276,24 @@ export class RenderQueue extends EventEmitter {
   }
 
   /**
-   * Out of credits is not a failure of the shot — it is a failure of the
-   * profile. Park the profile and put the shot back for someone else.
+   * Out of credits / signed-out is not a failure of the shot — it is a failure
+   * of the profile. Park the profile when needed and put the same shot (same
+   * stored prompt, same references) back for someone else. The user never
+   * re-enters the prompt.
    */
   private async handleFailure(jobId: string, account: Account, generation: Generation): Promise<void> {
     const job = this.jobs.find((item) => item.id === jobId)
     if (!job) return
 
     const message = generation.error ?? 'The generation failed.'
-    const exhausted = /out of flow credits|out of credits|credit/i.test(message)
+    const kind = generation.failureKind
+    const exhausted =
+      kind === 'credits_exhausted' ||
+      (kind !== 'signed_out' && kind !== 'cancelled' && isCreditsExhaustedMessage(message))
+    const signedOut = kind === 'signed_out'
+    // Only profile-level problems move the shot. UI/selector failures stay put
+    // so we do not burn every connected account on the same broken page state.
+    const movable = exhausted || signedOut
 
     if (exhausted) {
       const updated = await this.deps.store.setAccountExhausted(account.id, nextReset())
@@ -283,14 +301,25 @@ export class RenderQueue extends EventEmitter {
     }
 
     const tried = [...new Set([...job.triedAccountIds, account.id])]
-    const somewhereElse = this.availableAccounts(tried).length > 0
+    const somewhereElse = movable && this.availableAccounts(tried).length > 0
 
     if (somewhereElse) {
+      const handoff = exhausted
+        ? `${account.name} is out of credits — continuing on another profile with the same prompt.`
+        : `${account.name} signed out — continuing on another profile with the same prompt.`
+
       this.patch(jobId, {
         status: 'queued',
+        accountId: undefined,
+        generationId: undefined,
+        stage: handoff,
         triedAccountIds: tried,
-        error: exhausted ? `${account.name} is out of credits — moving to another profile.` : message
+        error: handoff
       })
+      // Scene stays "running/queued" visually via job status; keep it planned so
+      // a partial board does not look permanently broken while failover runs.
+      const plan = this.deps.store.findPlan(job.planId)
+      if (plan) await this.setSceneStatus(plan.id, job.sceneId, { status: 'queued' })
       return
     }
 
@@ -300,8 +329,53 @@ export class RenderQueue extends EventEmitter {
     this.patch(jobId, {
       status: 'failed',
       triedAccountIds: tried,
-      error: exhausted ? `${message} No other connected profile has credits left.` : message
+      error: exhausted
+        ? `${message} No other connected profile has credits left — connect another Google account in Settings, then press Render again (prompts are kept).`
+        : message
     })
+  }
+
+  /**
+   * Uses the latest completed earlier shot as a visual bridge so a different
+   * Flow account can continue the same look without the user pasting prompts.
+   */
+  private continuityReferences(plan: ScenePlan, sceneIndex: number): AttachmentRef[] {
+    for (let index = sceneIndex - 1; index >= 0; index -= 1) {
+      const previous = plan.scenes[index]
+      if (!previous?.generationId) continue
+
+      const generation = this.deps.store.findGeneration(previous.generationId)
+      if (!generation || generation.status !== 'completed') continue
+
+      const still = generation.outputs.find((output) => output.kind === 'image')
+      const withPoster = generation.outputs.find((output) => Boolean(output.thumbnailUrl))
+
+      // Prefer a real still / poster frame — Flow's image ingredient input
+      // rejects many raw video files.
+      const path =
+        (still?.path && existsSync(still.path) ? still.path : null) ??
+        (withPoster?.thumbnailUrl ? fromMediaUrl(withPoster.thumbnailUrl) : null) ??
+        (generation.thumbnailUrl ? fromMediaUrl(generation.thumbnailUrl) : null)
+
+      if (!path || !existsSync(path)) continue
+
+      const mimeType = mimeTypeFor(path)
+      if (!mimeType.startsWith('image/')) continue
+
+      return [
+        {
+          id: `continuity-${previous.id}`,
+          kind: 'image',
+          fileName: basename(path),
+          path,
+          url: withPoster?.thumbnailUrl ?? generation.thumbnailUrl ?? still?.url ?? '',
+          sizeBytes: 0,
+          mimeType
+        }
+      ]
+    }
+
+    return []
   }
 
   private async setSceneStatus(planId: string, sceneId: string, patch: Partial<Scene>): Promise<void> {
@@ -316,6 +390,17 @@ export class RenderQueue extends EventEmitter {
     const saved = await this.deps.store.savePlan(next)
     this.emit('plan', saved)
   }
+}
+
+function dedupeAttachments(items: AttachmentRef[]): AttachmentRef[] {
+  const seen = new Set<string>()
+  const unique: AttachmentRef[] = []
+  for (const item of items) {
+    if (seen.has(item.path)) continue
+    seen.add(item.path)
+    unique.push(item)
+  }
+  return unique
 }
 
 export { FlowCreditsExhaustedError }

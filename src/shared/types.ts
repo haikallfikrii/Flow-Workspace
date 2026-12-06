@@ -198,6 +198,12 @@ export interface ScenePlan {
    * ride along as reference images instead.
    */
   styleReferences: AttachmentRef[]
+  /**
+   * Restated on every shot so separate Flow accounts still share one look.
+   * Lighting, palette, lens and cast continuity live here — prompts alone are
+   * not enough when work hops between profiles mid-render.
+   */
+  consistencyLock?: string
   /** Which model produced the plan, for reproducibility. */
   plannerModel: string
   createdAt: string
@@ -311,6 +317,12 @@ export interface Generation extends GenerationParams {
   thumbnailUrl?: string
   attachments: AttachmentRef[]
   error?: string
+  /**
+   * Why a failed run died. The render queue uses this to decide whether to
+   * park the profile and hand the same shot (same stored prompt) to another
+   * account — string matching on `error` alone is too brittle.
+   */
+  failureKind?: 'credits_exhausted' | 'signed_out' | 'cancelled' | 'other'
   durationMs?: number
   /** Credits Flow reported for the run, when it could be read. */
   creditsUsed?: number

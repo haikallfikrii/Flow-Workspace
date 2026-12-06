@@ -16,7 +16,13 @@ import type {
 import { findFlowAspect, normaliseParams } from '@shared/types'
 import { mimeTypeFor } from './attachments'
 import { compositionHtml, seedFromString, type CompositionConfig } from './composition'
-import { FlowSignedOutError, FlowUiError, runFlowGeneration } from './flow-provider'
+import {
+  FlowCreditsExhaustedError,
+  FlowSignedOutError,
+  FlowUiError,
+  isCreditsExhaustedMessage,
+  runFlowGeneration
+} from './flow-provider'
 import { toMediaUrl } from './media-url'
 import { paths } from './paths'
 import { type ProfileManager, ProfileUnavailableError } from './profile-manager'
@@ -185,6 +191,7 @@ export class GenerationEngine extends EventEmitter {
       generation.durationMs = Date.now() - startedAt
       generation.status = error instanceof GenerationCancelledError || cancelled ? 'cancelled' : 'failed'
       generation.error = describeFailure(error, cancelled)
+      generation.failureKind = classifyFailure(error, cancelled)
 
       this.emit('progress', {
         generationId: generation.id,
@@ -299,8 +306,20 @@ export class GenerationEngine extends EventEmitter {
 
 function describeFailure(error: unknown, cancelled: boolean): string {
   if (error instanceof GenerationCancelledError || cancelled) return 'Cancelled.'
+  if (error instanceof FlowCreditsExhaustedError) return error.message
   if (error instanceof FlowSignedOutError) return error.message
   if (error instanceof FlowUiError) return error.message
   if (error instanceof ProfileUnavailableError) return error.message
   return error instanceof Error ? error.message : String(error)
+}
+
+function classifyFailure(
+  error: unknown,
+  cancelled: boolean
+): NonNullable<Generation['failureKind']> {
+  if (error instanceof GenerationCancelledError || cancelled) return 'cancelled'
+  if (error instanceof FlowCreditsExhaustedError) return 'credits_exhausted'
+  if (error instanceof FlowSignedOutError) return 'signed_out'
+  if (error instanceof Error && isCreditsExhaustedMessage(error.message)) return 'credits_exhausted'
+  return 'other'
 }

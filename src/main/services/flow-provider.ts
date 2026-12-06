@@ -13,11 +13,34 @@ export const FLOW_URL = 'https://labs.google/fx/tools/flow'
  */
 const LANDING_MARKERS = [/render your sketches/i, /explore tools in google flow/i, /unlock your best creative work/i]
 
-/** The landing page's real entrance. NOT "Get started" — that goes to billing. */
-const ENTRY_CONTROL_TEXT = /create with google flow|try in google flow/i
+/**
+ * The landing / empty-state entrance into the tool.
+ * NOT "Get started" — that often goes to billing.
+ * Flow has rotated this label: "Try in Google Flow", "Try it now!", etc.
+ */
+const ENTRY_CONTROL_TEXT =
+  /create with google flow|try in google flow|try it now!?|try flow|mulai coba|coba sekarang/i
+
+/** Opens or creates a project from the Flow home / empty state. */
+const PROJECT_OPEN_TEXT =
+  /new project|create project|try it now!?|start (a )?project|buat proyek|proyek baru/i
 
 /** Buttons that advance Flow's first-run consent and privacy dialogs. */
-const CONSENT_ADVANCE = ['Continue', 'Next', 'I agree', 'Accept all', 'Accept', 'Got it', 'Done', 'Start']
+const CONSENT_ADVANCE = [
+  'Continue',
+  'Next',
+  'I agree',
+  'Accept all',
+  'Accept',
+  'Got it',
+  'Done',
+  'Start',
+  'Lanjutkan',
+  'Berikutnya',
+  'Setuju',
+  'Terima semua',
+  'Mengerti'
+]
 
 const GENERATION_TIMEOUT_MS = 12 * 60_000
 const POLL_MS = 6000
@@ -52,7 +75,7 @@ export class FlowCreditsExhaustedError extends Error {
  * retry on a dead account, which the queue recovers from.
  */
 const CREDIT_EXHAUSTED_PATTERNS = [
-  /out of credits/i,
+  /out of (flow )?credits/i,
   /no credits (left|remaining)/i,
   /insufficient credits/i,
   /run out of credits/i,
@@ -60,8 +83,19 @@ const CREDIT_EXHAUSTED_PATTERNS = [
   /not enough credits/i,
   /you(?:'ve| have) used all/i,
   /daily limit reached/i,
-  /quota (exceeded|reached)/i
+  /quota (exceeded|reached)/i,
+  /credits? (?:are |is )?(?:gone|empty|depleted)/i,
+  /limit (?:tercapai|habis|terlampaui)/i,
+  /kuota (?:habis|tidak cukup|terlampaui)/i,
+  /kredit (?:habis|tidak cukup|tidak tersedia)/i,
+  /kehabisan kredit/i,
+  /out of flow credits/i
 ]
+
+/** True when Flow (or our wrapper) says this profile cannot spend more today. */
+export function isCreditsExhaustedMessage(text: string): boolean {
+  return CREDIT_EXHAUSTED_PATTERNS.some((pattern) => pattern.test(text))
+}
 
 export class FlowSignedOutError extends Error {
   constructor() {
@@ -277,21 +311,45 @@ async function openExistingProject(page: Page, projectUrl: string): Promise<bool
 
 /**
  * The prompt box only exists inside a project, so open the current one or make
- * a new one.
+ * a new one. Flow's empty home often shows "Try it now!" instead of
+ * "New project", so both (and a few localised variants) are tried.
  */
 async function ensureProject(page: Page): Promise<void> {
   if (page.url().includes('/project/')) return
 
-  const newProject = page.getByRole('button', { name: /new project/i }).first()
-  if (await newProject.isVisible({ timeout: 8000 }).catch(() => false)) {
-    await newProject.click({ timeout: 12_000 }).catch(() => undefined)
+  // Prefer an existing project card/link before creating another one.
+  const existing = page.locator('a[href*="/project/"]').first()
+  if (await existing.isVisible({ timeout: 2500 }).catch(() => false)) {
+    await existing.click({ timeout: 12_000 }).catch(() => undefined)
+    await page.waitForURL(/\/project\//, { timeout: 45_000 }).catch(() => undefined)
+    await page.waitForTimeout(5000)
+    if (page.url().includes('/project/')) return
+  }
+
+  const openers = [
+    page.getByRole('button', { name: PROJECT_OPEN_TEXT }),
+    clickable(page, PROJECT_OPEN_TEXT),
+    page.getByRole('link', { name: PROJECT_OPEN_TEXT })
+  ]
+
+  for (const locator of openers) {
+    const control = locator.first()
+    if (!(await control.isVisible({ timeout: 2500 }).catch(() => false))) continue
+
+    await control.click({ timeout: 12_000 }).catch(() => undefined)
     await page.waitForURL(/\/project\//, { timeout: 45_000 }).catch(() => undefined)
     await page.waitForTimeout(8000)
+    if (page.url().includes('/project/')) return
+
+    // Some CTAs open a project without changing the path immediately — the
+    // prompt box appearing is enough proof we are inside one.
+    const box = page.getByPlaceholder(/what do you want to create/i).first()
+    if (await box.isVisible({ timeout: 5000 }).catch(() => false)) return
   }
 
   if (!page.url().includes('/project/')) {
     throw new FlowUiError(
-      "Couldn't open a Flow project. This is usually Flow's first-run setup still waiting — open Settings, sign this profile out and back in, and finish the welcome screens in the browser window.",
+      "Couldn't open a Flow project. This is usually Flow's first-run setup still waiting — open Settings, sign this profile out and back in, and finish the welcome screens in the browser window (click through any 'Try it now!' / welcome dialogs until you see the prompt box).",
       await visibleControlLabels(page)
     )
   }
@@ -440,13 +498,12 @@ async function assertHasCredits(page: Page): Promise<void> {
     .innerText({ timeout: 6000 })
     .catch(() => '')
 
-  const hit = CREDIT_EXHAUSTED_PATTERNS.find((pattern) => pattern.test(text))
-  if (!hit) return
+  if (!isCreditsExhaustedMessage(text)) return
 
   // Hand back the sentence Flow actually used, so the UI is specific.
   const sentence = text
     .split(/(?<=[.!?])\s+/)
-    .find((part) => hit.test(part))
+    .find((part) => isCreditsExhaustedMessage(part))
     ?.trim()
 
   throw new FlowCreditsExhaustedError(sentence?.slice(0, 160))
@@ -483,6 +540,20 @@ async function waitForResults(
 
   while (Date.now() < deadline) {
     hooks.throwIfCancelled()
+
+    // Credits can surface after submit as well as immediately — catch that so
+    // the queue can park this profile and continue on another without stalling.
+    const bodyText = await page
+      .locator('body')
+      .innerText({ timeout: 2000 })
+      .catch(() => '')
+    if (isCreditsExhaustedMessage(bodyText)) {
+      const sentence = bodyText
+        .split(/(?<=[.!?])\s+/)
+        .find((part) => isCreditsExhaustedMessage(part))
+        ?.trim()
+      throw new FlowCreditsExhaustedError(sentence?.slice(0, 160))
+    }
 
     const candidates = await page
       .locator(selector)

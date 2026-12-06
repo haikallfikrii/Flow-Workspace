@@ -67,8 +67,9 @@ export function RenderBar({ plan }: RenderBarProps): ReactNode {
           <p className="mt-0.5 text-2xs text-ink-faint">
             {connected.length === 0
               ? 'No profile has a Google account connected yet.'
-              : `${remaining} shot${remaining === 1 ? '' : 's'} to render across ${usable.length} of ${connected.length} profile${connected.length === 1 ? '' : 's'}`}
-            {chosen.length > usable.length && ' · some are out of credits'}
+              : `${remaining} shot${remaining === 1 ? '' : 's'} across ${usable.length}/${connected.length} profile${connected.length === 1 ? '' : 's'} · prompts stay stored · auto-switches when credits run out`}
+            {chosen.length > usable.length && ' · some parked until daily reset'}
+            {connected.length < 2 && ' · connect Client 1/2 for failover'}
           </p>
         </div>
 

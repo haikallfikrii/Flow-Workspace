@@ -277,6 +277,12 @@ function buildPlan(request: PlanRequest, raw: RawPlan): ScenePlan {
     throw new PlannerError('Groq returned no usable scenes. Try rephrasing the brief.')
   }
 
+  const framing = request.aspectRatio === '9:16' ? 'vertical phone framing' : 'widescreen framing'
+  const castLock = characters
+    .filter((character) => character.description.trim())
+    .map((character) => `${character.name}: ${character.description.trim().replace(/\.$/, '')}`)
+    .join('; ')
+
   return {
     id: randomUUID(),
     projectId: request.projectId,
@@ -287,6 +293,14 @@ function buildPlan(request: PlanRequest, raw: RawPlan): ScenePlan {
     scenes,
     characters,
     styleReferences: [],
+    consistencyLock: [
+      `One continuous short film (${framing})`,
+      'keep lighting, color palette, lens feel and locations matching from shot to shot',
+      castLock ? `recurring cast must stay identical — ${castLock}` : '',
+      'do not change art style mid-sequence'
+    ]
+      .filter(Boolean)
+      .join('; '),
     plannerModel: request.model,
     createdAt,
     updatedAt: createdAt
