@@ -16,6 +16,7 @@ export const IpcChannels = {
   profileSignIn: 'profile:sign-in',
   profileSignInCancel: 'profile:sign-in-cancel',
   profileSignOut: 'profile:sign-out',
+  profileRefreshStatus: 'profile:refresh-status',
   flowDiagnose: 'flow:diagnose',
 
   planCreate: 'plan:create',

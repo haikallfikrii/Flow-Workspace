@@ -15,12 +15,15 @@ const STATE_LABEL: Record<ProfileState, string> = {
   'signing-in': 'Waiting for sign-in…'
 }
 
-/** What to say under an account name: the connected identity wins over run state. */
+/** What to say under an account name: email + credits when known. */
 function describeAccount(account: Account, state: ProfileState, message?: string): string {
   if (state === 'signing-in') return STATE_LABEL['signing-in']
   if (message) return message
-  if (account.identity) return account.identity.email ?? 'Google account connected'
-  return `Not connected · ${STATE_LABEL[state]}`
+  if (!account.identity) return `Not connected · ${STATE_LABEL[state]}`
+
+  const email = account.identity.email ?? 'Google account connected'
+  if (account.creditsRemaining === null || account.creditsRemaining === undefined) return email
+  return `${email} · ${account.creditsRemaining} credits`
 }
 
 /**

@@ -95,6 +95,7 @@ interface WorkspaceState {
   signInProfile: (accountId: string) => Promise<boolean>
   cancelSignIn: (accountId: string) => Promise<void>
   signOutProfile: (accountId: string) => Promise<void>
+  refreshAccountStatus: (accountId: string) => Promise<boolean>
   diagnoseFlow: (accountId: string) => Promise<void>
   dismissProfileNotice: () => void
 
@@ -468,6 +469,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set((state) => ({
       accounts: state.accounts.map((account) => (account.id === accountId ? result.data : account))
     }))
+  },
+
+  refreshAccountStatus: async (accountId) => {
+    const result = await window.flow.accounts.refreshStatus({ accountId })
+    if (!result.ok) {
+      if (result.code === 'PROFILE_UNAVAILABLE') {
+        set({ profileNotice: { accountId, message: result.error } })
+      } else {
+        toast.error('Could not refresh profile', result.error)
+      }
+      return false
+    }
+
+    set((state) => ({
+      accounts: state.accounts.map((account) => (account.id === accountId ? result.data : account))
+    }))
+
+    const email = result.data.identity?.email
+    const credits = result.data.creditsRemaining
+    toast.success(
+      email ?? result.data.name,
+      credits === null || credits === undefined
+        ? 'Connected — open Flow to confirm credits, then Refresh again.'
+        : `${credits} Flow credit${credits === 1 ? '' : 's'} remaining`
+    )
+    return true
   },
 
   diagnoseFlow: async (accountId) => {

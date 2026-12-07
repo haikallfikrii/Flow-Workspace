@@ -44,6 +44,14 @@ export interface Account {
    * allowance resets daily, so this is a date, not a permanent flag.
    */
   creditsExhaustedUntil?: string | null
+  /**
+   * Last known remaining Flow credits for this Google account. Read from Flow
+   * itself (network payload or on-page badge) — not an official API, so it can
+   * be stale or missing until the user hits Refresh.
+   */
+  creditsRemaining?: number | null
+  /** ISO time of the last successful credits/identity refresh. */
+  creditsCheckedAt?: string | null
 }
 
 export const ACCOUNT_TONES: readonly AccountTone[] = ['green', 'purple', 'blue'] as const

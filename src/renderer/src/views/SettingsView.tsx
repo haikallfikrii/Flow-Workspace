@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useState } from 'react'
-import { ArrowLeft, Check, Eye, Flame, Gauge, LogIn, LogOut, Plus, Stethoscope, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, Eye, Flame, Gauge, LogIn, LogOut, Plus, RefreshCw, Stethoscope, Trash2, X } from 'lucide-react'
 import {
   FLOW_ASPECT_RATIOS,
   VIDEO_DURATIONS,
@@ -156,7 +156,7 @@ export function SettingsView(): ReactNode {
 
         <Section
           title="Browser profiles"
-          description="Each account runs in its own persistent Playwright context. Generations always run through the profile marked “Generating here” — starting a browser does not change that."
+          description="Each row is one FarmFlow profile (Personal, Client 1, …). The email is the Google account signed into that profile; credits are read from Flow when you Refresh."
         >
           <div className="divide-y divide-edge-subtle overflow-hidden rounded-2xl border border-edge-subtle">
             {accounts.map((account) => (
@@ -168,6 +168,8 @@ export function SettingsView(): ReactNode {
               />
             ))}
           </div>
+
+          <RefreshAllProfiles accounts={accounts} />
 
           <AddProfile />
 
@@ -483,6 +485,29 @@ function DiagnosticRow({ label, value }: { label: string; value: string }): Reac
  * separate choice, and conflating the two silently sends work to the wrong
  * Google account.
  */
+function RefreshAllProfiles({ accounts }: { accounts: Account[] }): ReactNode {
+  const refreshAccountStatus = useWorkspaceStore((state) => state.refreshAccountStatus)
+  const [busy, setBusy] = useState(false)
+
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      loading={busy}
+      iconLeft={<RefreshCw className="size-3.5" />}
+      onClick={async () => {
+        setBusy(true)
+        for (const account of accounts) {
+          await refreshAccountStatus(account.id)
+        }
+        setBusy(false)
+      }}
+    >
+      Refresh email & credits for all
+    </Button>
+  )
+}
+
 function ProfileRow({
   account,
   status,
@@ -497,15 +522,32 @@ function ProfileRow({
   const signInProfile = useWorkspaceStore((state) => state.signInProfile)
   const cancelSignIn = useWorkspaceStore((state) => state.cancelSignIn)
   const signOutProfile = useWorkspaceStore((state) => state.signOutProfile)
+  const refreshAccountStatus = useWorkspaceStore((state) => state.refreshAccountStatus)
   const setActiveAccount = useWorkspaceStore((state) => state.setActiveAccount)
   const removeAccount = useWorkspaceStore((state) => state.removeAccount)
+  const [refreshing, setRefreshing] = useState(false)
 
   const state = status?.state ?? 'idle'
   const signingIn = state === 'signing-in'
   const identity = account.identity
+  const parked =
+    account.creditsExhaustedUntil && new Date(account.creditsExhaustedUntil).getTime() > Date.now()
 
   const runLabel =
     status?.message ?? (state === 'ready' ? 'Browser running' : state === 'launching' ? 'Starting…' : 'Browser idle')
+
+  const creditsLabel = (() => {
+    if (!identity) return null
+    if (parked) return 'Out of credits · parked until daily reset'
+    if (account.creditsRemaining === null || account.creditsRemaining === undefined) {
+      return 'Credits unknown — click Refresh'
+    }
+    return `${account.creditsRemaining} Flow credit${account.creditsRemaining === 1 ? '' : 's'}`
+  })()
+
+  const checkedLabel = account.creditsCheckedAt
+    ? `Checked ${formatRelativeShort(account.creditsCheckedAt)}`
+    : null
 
   return (
     <div className={cn('flex items-start gap-3 px-4 py-3.5', isActive ? 'bg-accent-soft/40' : 'bg-surface-1')}>
@@ -518,30 +560,52 @@ function ProfileRow({
       )}
 
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 truncate text-sm text-ink">
-          {account.name}
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
+          <span className="font-medium">{account.name}</span>
           {isActive && (
             <span className="shrink-0 rounded-md bg-accent/20 px-1.5 py-0.5 text-2xs font-medium text-accent">
               Generating here
             </span>
           )}
-          {identity && (
+          {identity ? (
             <span className="shrink-0 rounded-md bg-success-soft px-1.5 py-0.5 text-2xs font-medium text-success">
               Connected
             </span>
+          ) : (
+            <span className="shrink-0 rounded-md bg-surface-3 px-1.5 py-0.5 text-2xs font-medium text-ink-ghost">
+              Not connected
+            </span>
           )}
         </p>
-        <p className="mt-0.5 truncate text-2xs text-ink-ghost">
+
+        <p className="mt-1 truncate text-sm text-ink-muted">
           {signingIn
             ? 'Finish signing in with the browser window that opened.'
             : identity
-              ? (identity.email ?? 'Google account connected')
-              : 'No Google account connected'}
+              ? (identity.email ?? identity.displayName ?? 'Google account connected')
+              : 'No Google account — click Connect Google'}
         </p>
+
+        {creditsLabel && (
+          <p
+            className={cn(
+              'mt-0.5 truncate text-xs tabular-nums',
+              parked
+                ? 'text-danger'
+                : account.creditsRemaining === 0
+                  ? 'text-danger'
+                  : 'text-ink-faint'
+            )}
+          >
+            {creditsLabel}
+            {checkedLabel ? ` · ${checkedLabel}` : ''}
+          </p>
+        )}
+
         {!signingIn && <p className="mt-0.5 truncate text-2xs text-ink-ghost/70">{runLabel}</p>}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
         {!isActive && !signingIn && (
           <Button
             variant="secondary"
@@ -550,6 +614,23 @@ function ProfileRow({
             onClick={() => void setActiveAccount(account.id)}
           >
             Generate here
+          </Button>
+        )}
+
+        {identity && !signingIn && (
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={refreshing}
+            iconLeft={<RefreshCw className="size-3.5" />}
+            title="Re-read the Google email and Flow credit balance for this profile"
+            onClick={async () => {
+              setRefreshing(true)
+              await refreshAccountStatus(account.id)
+              setRefreshing(false)
+            }}
+          >
+            Refresh
           </Button>
         )}
 
@@ -603,6 +684,17 @@ function ProfileRow({
       </div>
     </div>
   )
+}
+
+function formatRelativeShort(iso: string): string {
+  const delta = Date.now() - new Date(iso).getTime()
+  if (!Number.isFinite(delta) || delta < 0) return 'just now'
+  const minutes = Math.round(delta / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 48) return `${hours}h ago`
+  return `${Math.round(hours / 24)}d ago`
 }
 
 const selectClass = cn(

@@ -57,6 +57,8 @@ const api = {
     cancelSignIn: (input: { accountId: string }): Promise<Result<{ accountId: string }>> =>
       invoke(IpcChannels.profileSignInCancel, input),
     signOut: (input: { accountId: string }): Promise<Result<Account>> => invoke(IpcChannels.profileSignOut, input),
+    refreshStatus: (input: { accountId: string }): Promise<Result<Account>> =>
+      invoke(IpcChannels.profileRefreshStatus, input),
     create: (input: { name: string }): Promise<Result<Account>> => invoke(IpcChannels.accountCreate, input),
     rename: (input: { id: string; name: string }): Promise<Result<Account>> => invoke(IpcChannels.accountRename, input),
     remove: (input: { id: string }): Promise<Result<{ id: string }>> => invoke(IpcChannels.accountDelete, input)

@@ -321,6 +321,28 @@ export class WorkspaceStore {
     return { ...account }
   }
 
+  /** Stores the latest identity + credit balance read from Flow for a profile. */
+  async setAccountStatus(
+    accountId: string,
+    patch: {
+      identity?: AccountIdentity | null
+      creditsRemaining?: number | null
+      creditsCheckedAt?: string | null
+      creditsExhaustedUntil?: string | null
+    }
+  ): Promise<Account | undefined> {
+    const account = this.findAccount(accountId)
+    if (!account) return undefined
+
+    if ('identity' in patch) account.identity = patch.identity
+    if ('creditsRemaining' in patch) account.creditsRemaining = patch.creditsRemaining
+    if ('creditsCheckedAt' in patch) account.creditsCheckedAt = patch.creditsCheckedAt
+    if ('creditsExhaustedUntil' in patch) account.creditsExhaustedUntil = patch.creditsExhaustedUntil
+
+    await this.flush()
+    return { ...account }
+  }
+
   /**
    * Remembers which Flow project this app project uses on a given account, so
    * every shot of one video lands in the same Flow workspace — same session

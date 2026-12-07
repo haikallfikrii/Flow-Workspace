@@ -163,8 +163,25 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
 
     try {
       const identity = await profiles.signIn(account, store.settings.flowUrl)
-      const updated = await store.setAccountIdentity(account.id, identity)
+      let updated = await store.setAccountIdentity(account.id, identity)
       if (!updated) return fail('That profile is not configured.', 'NOT_FOUND')
+
+      // Pull the credit balance while the session is fresh (best-effort).
+      try {
+        const { refreshAccountStatus } = await import('./services/flow-credits')
+        const context = await profiles.acquire(account, { headless: false })
+        const snapshot = await refreshAccountStatus(context, store.settings.flowUrl)
+        updated =
+          (await store.setAccountStatus(account.id, {
+            identity: snapshot.identity ?? identity,
+            creditsRemaining: snapshot.creditsRemaining,
+            creditsCheckedAt: new Date().toISOString(),
+            creditsExhaustedUntil:
+              snapshot.creditsRemaining !== null && snapshot.creditsRemaining > 0 ? null : updated.creditsExhaustedUntil
+          })) ?? updated
+      } catch {
+        /* identity alone is enough to call the profile connected */
+      }
 
       broadcast(IpcChannels.eventAccountUpdated, updated)
       return ok(updated)
@@ -189,11 +206,47 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
     if (!account) return fail('That profile is not configured.', 'NOT_FOUND')
 
     await profiles.signOut(account)
-    const updated = await store.setAccountIdentity(account.id, null)
+    const updated = await store.setAccountStatus(account.id, {
+      identity: null,
+      creditsRemaining: null,
+      creditsCheckedAt: null,
+      creditsExhaustedUntil: null
+    })
     if (!updated) return fail('That profile is not configured.', 'NOT_FOUND')
 
     broadcast(IpcChannels.eventAccountUpdated, updated)
     return ok(updated)
+  })
+
+  handle<[{ accountId: string }], Account>(IpcChannels.profileRefreshStatus, async (input) => {
+    const account = store.findAccount(input.accountId)
+    if (!account) return fail('That profile is not configured.', 'NOT_FOUND')
+
+    try {
+      const { refreshAccountStatus } = await import('./services/flow-credits')
+      const context = await profiles.acquire(account, { headless: !store.settings.showBrowserWindow })
+      const snapshot = await refreshAccountStatus(context, store.settings.flowUrl)
+
+      const updated = await store.setAccountStatus(account.id, {
+        identity: snapshot.identity,
+        creditsRemaining: snapshot.creditsRemaining,
+        creditsCheckedAt: new Date().toISOString(),
+        // Clear the parked flag when Flow still reports a positive balance.
+        creditsExhaustedUntil:
+          snapshot.creditsRemaining !== null && snapshot.creditsRemaining > 0
+            ? null
+            : account.creditsExhaustedUntil
+      })
+      if (!updated) return fail('That profile is not configured.', 'NOT_FOUND')
+
+      broadcast(IpcChannels.eventAccountUpdated, updated)
+      return ok(updated)
+    } catch (error) {
+      if (error instanceof ProfileUnavailableError) {
+        return fail(error.message, 'PROFILE_UNAVAILABLE')
+      }
+      throw error
+    }
   })
 
   // -------------------------------------------------------------- diagnostics

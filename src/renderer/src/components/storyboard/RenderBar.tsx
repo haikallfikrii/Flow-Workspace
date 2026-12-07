@@ -149,7 +149,12 @@ export function RenderBar({ plan }: RenderBarProps): ReactNode {
                 >
                   <StatusDot tone={account.tone} state={working ? 'ready' : 'idle'} size="sm" />
                   {account.name}
+                  {account.identity?.email ? ` · ${account.identity.email}` : ''}
                   {on && parked && ' · no credits'}
+                  {!parked &&
+                    account.creditsRemaining !== null &&
+                    account.creditsRemaining !== undefined &&
+                    ` · ${account.creditsRemaining} cr`}
                   {on && working && ' · rendering'}
                 </button>
               )
