@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FarmFlow | Desktop studio for Google Flow video</title>
+    <meta
+      name="description"
+      content="FarmFlow storyboards your brief, renders across Google Flow accounts when credits run out, and joins shots into one finished video."
+    />
+    <meta property="og:title" content="FarmFlow" />
+    <meta
+      property="og:description"
+      content="Plan shots. Render across accounts. Join into one film. Download for Mac, Windows, and Linux."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css?v=1.0.4" />
+    <script>
+      // Match OpenFilm: apply theme + OS before paint
+      (function () {
+        try {
+          var t = localStorage.getItem('ff-theme')
+          if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
+          var ua = navigator.userAgent || ''
+          var os = /Win/.test(ua) ? 'win' : /Mac|iPhone|iPad|iPod/.test(ua) ? 'mac' : /Linux|Android/.test(ua) ? 'linux' : 'mac'
+          document.documentElement.setAttribute('data-os', os)
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <header class="top" id="topbar">
+      <div class="wrap">
+        <a class="logo" href="./">
+          <img src="./assets/mark.svg" alt="" width="24" height="24" />
+          FarmFlow
+        </a>
+        <nav aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#make">Examples</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">Community</a>
+        </nav>
+        <div class="end">
+          <button class="icon-btn" type="button" data-theme-toggle aria-label="Theme" title="Theme">
+            <svg data-icon="light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+            </svg>
+            <svg data-icon="dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"></path>
+            </svg>
+          </button>
+          <a class="quiet stars" href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+              ></path>
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap">
+          <h1>The desktop studio for Flow video</h1>
+          <p class="sub">
+            Turns a brief into a storyboard, renders across your Google Flow accounts when credits run out, and joins every
+            shot into one finished film.
+          </p>
+
+          <div class="actions">
+            <div class="cmd" data-cmd>
+              <button class="pick" type="button" aria-haspopup="menu" aria-expanded="false">
+                <span data-label>Build</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6"></path>
+                </svg>
+              </button>
+              <code data-show>npm run dist:mac</code>
+              <button class="copy" type="button" aria-label="Copy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="12" height="12" rx="2"></rect>
+                  <path d="M5 15V5a2 2 0 0 1 2-2h10"></path>
+                </svg>
+              </button>
+              <div class="menu" role="menu">
+                <button role="menuitemradio" aria-checked="true" data-label="Build" data-cmd="npm run dist:mac">
+                  <b>Build</b><small>npm run dist:mac</small><span class="ck">✓</span>
+                </button>
+                <button role="menuitemradio" aria-checked="false" data-label="Windows" data-cmd="npm run dist:win">
+                  <b>Windows</b><small>npm run dist:win</small><span class="ck">✓</span>
+                </button>
+                <button role="menuitemradio" aria-checked="false" data-label="Linux" data-cmd="npm run dist:linux">
+                  <b>Linux</b><small>npm run dist:linux</small><span class="ck">✓</span>
+                </button>
+                <button role="menuitemradio" aria-checked="false" data-label="Dev" data-cmd="npm run dev">
+                  <b>Dev</b><small>npm run dev</small><span class="ck">✓</span>
+                </button>
+              </div>
+            </div>
+
+            <a class="btn" href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+                ></path>
+              </svg>
+              <span>Star on GitHub</span>
+            </a>
+
+            <!-- Auto-detect OS + manual switch; href points at real release assets -->
+            <div class="dl" data-download-picker>
+              <button class="dl-pick" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Choose platform">
+                <span class="dl-pick-icon" data-dl-icon aria-hidden="true"></span>
+                <span data-dl-platform>macOS</span>
+                <svg class="dl-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6"></path>
+                </svg>
+              </button>
+              <a
+                class="btn solid dl-go"
+                data-dl-link
+                href="https://github.com/haikallfikrii/Flow-Workspace/releases/download/v1.0.4/FarmFlow-1.0.4-arm64.dmg"
+              >
+                <span class="dl-go-icon" data-dl-go-icon aria-hidden="true"></span>
+                <span data-dl-label>Download for Mac</span>
+              </a>
+              <div class="dl-menu" role="menu" hidden>
+                <button type="button" role="menuitemradio" data-platform="mac" aria-checked="false">
+                  <span class="dl-menu-icon" data-icon-mac aria-hidden="true"></span>
+                  <span><b>macOS</b><small>Apple Silicon · .dmg</small></span>
+                  <span class="ck">✓</span>
+                </button>
+                <button type="button" role="menuitemradio" data-platform="win" aria-checked="false">
+                  <span class="dl-menu-icon" data-icon-win aria-hidden="true"></span>
+                  <span><b>Windows</b><small>x64 installer · .exe</small></span>
+                  <span class="ck">✓</span>
+                </button>
+                <button type="button" role="menuitemradio" data-platform="linux" aria-checked="false">
+                  <span class="dl-menu-icon" data-icon-linux aria-hidden="true"></span>
+                  <span><b>Linux</b><small>x64 · .AppImage</small></span>
+                  <span class="ck">✓</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="screen">
+            <div class="screen-mock" aria-hidden="true">
+              <!-- 1:1 FarmFlow shell: TitleBar + Sidebar + Storyboard -->
+              <div class="ff-titlebar">
+                <div class="ff-traffic"><i></i><i></i><i></i></div>
+                <div class="ff-brand">
+                  <img src="./assets/mark.svg" alt="" width="16" height="16" />
+                  <span>FarmFlow</span>
+                </div>
+                <div class="ff-account">
+                  <span class="ff-dot violet"></span>
+                  <span>Personal</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+              </div>
+              <div class="ff-shell">
+                <aside class="ff-sidebar">
+                  <div class="ff-logo">
+                    <span class="ff-mark" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none"><path d="M5 8.5c3.6-4 6.4 4 11-.5" stroke="#fff" stroke-width="2.1" stroke-linecap="round" opacity=".95"/><path d="M5 15.5c3.6-4 6.4 4 11-.5" stroke="#fff" stroke-width="2.1" stroke-linecap="round" opacity=".55"/></svg>
+                    </span>
+                    <span>
+                      <b>FarmFlow</b>
+                      <small>Desktop studio</small>
+                    </span>
+                  </div>
+                  <div class="ff-new">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                    New project
+                  </div>
+                  <div class="ff-search">Search projects</div>
+                  <p class="ff-label">Projects</p>
+                  <div class="ff-proj on">
+                    <span class="ff-glyph">📚</span>
+                    <span>
+                      <b>Hadis Senyum</b>
+                      <small>4 gens · just now</small>
+                    </span>
+                  </div>
+                  <div class="ff-proj">
+                    <span class="ff-glyph">🎬</span>
+                    <span>
+                      <b>Product explainer</b>
+                      <small>2 gens · yesterday</small>
+                    </span>
+                  </div>
+                  <div class="ff-proj">
+                    <span class="ff-glyph">✨</span>
+                    <span>
+                      <b>Social short</b>
+                      <small>0 gens</small>
+                    </span>
+                  </div>
+                  <div class="ff-settings">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                    Settings
+                  </div>
+                </aside>
+                <main class="ff-main">
+                  <header class="ff-project">
+                    <span class="ff-glyph lg">📚</span>
+                    <div>
+                      <h3>Hadis Senyum</h3>
+                      <p>Updated just now · 4 generations</p>
+                    </div>
+                  </header>
+                  <div class="ff-seg" role="presentation">
+                    <span>Compose</span>
+                    <span class="on">Storyboard</span>
+                  </div>
+                  <div class="ff-render">
+                    <div class="ff-render-top">
+                      <div>
+                        <p>Render storyboard</p>
+                        <small>2 shots across 2/2 profiles · prompts stay stored · auto-switches when credits run out</small>
+                      </div>
+                      <div class="ff-actions">
+                        <span class="ff-btn ghost">Recover from Flow</span>
+                        <span class="ff-btn primary">Render 2 shots</span>
+                      </div>
+                    </div>
+                    <p class="ff-label tight">Render on</p>
+                    <div class="ff-pills">
+                      <span class="ff-pill live"><i class="ff-dot violet"></i> Personal · rendering</span>
+                      <span class="ff-pill"><i class="ff-dot blue"></i> Client 1</span>
+                    </div>
+                    <div class="ff-jobs">
+                      <div><i class="pulse"></i><b>Rafi feels sad</b><em>rendering…</em></div>
+                      <div><i class="queued"></i><b>Empty classroom morning</b><em>queued</em></div>
+                      <div><i class="done"></i><b>Nina arrives smiling</b><em>completed</em></div>
+                    </div>
+                  </div>
+                  <article class="ff-scene live">
+                    <div class="ff-scene-head">
+                      <span class="ff-num">2</span>
+                      <strong>Rafi feels sad</strong>
+                      <span class="ff-tag">@rafi</span>
+                    </div>
+                    <p class="ff-prompt">Rafi sits alone at a wooden desk in an empty classroom, morning light through dusty windows, soft 3D animation, gentle sadness.</p>
+                    <div class="ff-scene-meta"><span class="ff-chip on">8s</span><span class="ff-chip">4s</span><span class="ff-status">Rendering on Personal</span></div>
+                  </article>
+                  <article class="ff-scene">
+                    <div class="ff-scene-head">
+                      <span class="ff-num">1</span>
+                      <strong>Empty classroom morning</strong>
+                    </div>
+                    <p class="ff-prompt">Wide establishing shot of a quiet classroom at sunrise — empty desks, chalk dust in a beam of light.</p>
+                    <div class="ff-scene-meta"><span class="ff-chip on">8s</span><span class="ff-chip">4s</span><span class="ff-status muted">Queued</span></div>
+                  </article>
+                </main>
+              </div>
+            </div>
+            <button class="watch" type="button" data-scroll-features>
+              <svg viewBox="0 0 28 20" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  fill-rule="evenodd"
+                  d="M27.4 3.1A3.5 3.5 0 0 0 24.9.6C22.7 0 14 0 14 0S5.3 0 3.1.6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9a3.5 3.5 0 0 0 2.5 2.5C5.3 20 14 20 14 20s8.7 0 10.9-.6a3.5 3.5 0 0 0 2.5-2.5c.6-2.2.6-6.9.6-6.9s0-4.7-.6-6.9ZM11.2 14.3V5.7L18.5 10l-7.3 4.3Z"
+                ></path>
+              </svg>
+              <span>See how it works</span>
+              <small>scroll</small>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="wrap split">
+          <div class="side">
+            <h2>What is FarmFlow?</h2>
+            <p class="lede">
+              A desktop workspace that drives Google Flow with your own accounts: plan shots, render in parallel, recover
+              finished clips, and join them in storyboard order.
+            </p>
+            <a class="more" href="https://github.com/haikallfikrii/Flow-Workspace#readme" target="_blank" rel="noopener"
+              >Read docs</a
+            >
+          </div>
+          <ol class="features">
+            <li>
+              <b>Storyboard first</b><span>Paste a brief, edit every shot, lock the good ones before spending credits.</span>
+            </li>
+            <li>
+              <b>Multi-account render</b><span>Personal, Client 1, Client 2 — one shot per free profile at a time.</span>
+            </li>
+            <li>
+              <b>Credit failover</b><span>When Flow says you’re out of credits, the same prompt continues on another profile.</span>
+            </li>
+            <li>
+              <b>Bound clips</b><span>Every take stores a media id and content hash so Join refuses swapped files.</span>
+            </li>
+            <li>
+              <b>Recover from Flow</b><span>Pull finished clips from Flow projects and match them back to shots.</span>
+            </li>
+            <li>
+              <b>Join in order</b><span>FFmpeg concat with faststart — storyboard order, not download chaos.</span>
+            </li>
+            <li>
+              <b>Local first</b><span>Projects, profiles and outputs live on your machine; you bring your own Google session.</span>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="make">
+        <div class="wrap">
+          <div class="head">
+            <h2>What can you make?</h2>
+            <p class="lede">Ship short films from prompts — education, product, or social — without babysitting the browser.</p>
+          </div>
+          <div class="showcase" data-showcase>
+            <div class="bar">
+              <div class="tabs" role="tablist">
+                <button role="tab" aria-selected="true" data-tab="make">Make a film</button>
+                <button role="tab" aria-selected="false" data-tab="ops">Run the studio</button>
+              </div>
+              <div class="pager">
+                <span data-count>1 / 2</span>
+                <button type="button" data-prev aria-label="Previous" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+                </button>
+                <button type="button" data-next aria-label="Next">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="gallery" role="tabpanel" data-panel="make">
+              <figure>
+                <div class="tile"><span>Education</span></div>
+                <figcaption><b>Kids education</b><span>Hadith and classroom stories as short, wholesome 3D shots.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Product</span></div>
+                <figcaption><b>Product explainer</b><span>Feature beats, one shot each, joined into a launch film.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Social</span></div>
+                <figcaption><b>Social short</b><span>Hook → demo → CTA, rendered across accounts for speed.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Brand</span></div>
+                <figcaption><b>Brand film</b><span>Cast refs and consistency lock keep the look across hops.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Tutorial</span></div>
+                <figcaption><b>Tutorial series</b><span>Locked shots stay; only missing ones re-render.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Pitch</span></div>
+                <figcaption><b>Pitch deck film</b><span>Storyboard the deck, render the motion, join once.</span></figcaption>
+              </figure>
+            </div>
+
+            <div class="gallery" role="tabpanel" data-panel="ops" hidden>
+              <figure>
+                <div class="tile"><span>Plan</span></div>
+                <figcaption><b>Plan scenes</b><span>Brief → editable shot list with durations and cast tags.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Render</span></div>
+                <figcaption><b>Render on</b><span>Toggle which Google profiles take work.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Failover</span></div>
+                <figcaption><b>Auto-switch</b><span>Out-of-credit profiles park until daily reset.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Recover</span></div>
+                <figcaption><b>Recover from Flow</b><span>Import finished clips without spending new credits.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Bind</span></div>
+                <figcaption><b>Clip binding</b><span>Hash + media id stop duplicate joins.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Join</span></div>
+                <figcaption><b>Join all shots</b><span>Storyboard order, faststart MP4, scrubber that seeks.</span></figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq">
+        <div class="wrap split">
+          <div class="side">
+            <h2>FAQ</h2>
+            <p class="lede">
+              Something else?
+              <a href="https://github.com/haikallfikrii/Flow-Workspace/issues" target="_blank" rel="noopener">Ask on GitHub</a>.
+            </p>
+          </div>
+          <div class="faq">
+            <details>
+              <summary>What is FarmFlow?</summary>
+              <p>
+                A desktop app that storyboards videos and drives Google Flow through your own browser profiles — then joins
+                the clips into one file.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need a Google Flow account?</summary>
+              <p>
+                Yes. FarmFlow signs into Google in persistent profiles and uses your Flow credits. There is no unofficial API —
+                it clicks the same UI you would.
+              </p>
+            </details>
+            <details>
+              <summary>What happens when credits run out?</summary>
+              <p>
+                That profile is parked until the daily reset. The same stored prompt moves to another connected profile that
+                still has credits.
+              </p>
+            </details>
+            <details>
+              <summary>Which platforms are supported?</summary>
+              <p>Windows (NSIS), macOS (DMG), and Linux (AppImage). Build with the scripts in the repo or grab a GitHub release.</p>
+            </details>
+            <details>
+              <summary>Is FarmFlow affiliated with Google?</summary>
+              <p>No. Not affiliated with, endorsed by, or supported by Google.</p>
+            </details>
+            <details>
+              <summary>Is it open source?</summary>
+              <p>Yes — MIT licensed on GitHub.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="section star">
+        <div class="wrap">
+          <h2>Built in the open</h2>
+          <p class="lede">FarmFlow is free and MIT licensed. A star helps more people find it.</p>
+          <div class="actions">
+            <a class="btn solid" href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+                ></path>
+              </svg>
+              <span>Star on GitHub</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap foot">
+        <a class="logo" href="./">
+          <img src="./assets/mark.svg" alt="" width="20" height="20" />
+          FarmFlow
+        </a>
+        <nav aria-label="Footer">
+          <a href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/haikallfikrii/Flow-Workspace/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/haikallfikrii/Flow-Workspace/issues" target="_blank" rel="noopener">Issues</a>
+        </nav>
+        <p class="fine">©2026 FarmFlow · MIT License</p>
+      </div>
+    </footer>
+
+    <script src="./main.js?v=1.0.4"></script>
+  </body>
+</html>
