@@ -35,13 +35,18 @@ jobs:
         run: npm ci
 
       - name: Build Electron app
+        env:
+          # electron-builder detects the git tag and otherwise tries to publish
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
+          npm run build
           if [ "${{ matrix.platform }}" = "mac" ]; then
-            npm run dist:mac
+            npx electron-builder --mac --publish never
           elif [ "${{ matrix.platform }}" = "win" ]; then
-            npm run dist:win
+            npx electron-builder --win --publish never
           else
-            npm run dist:linux
+            npx electron-builder --linux --publish never
           fi
         shell: bash
 
@@ -56,5 +61,6 @@ jobs:
             release/*.yml
             release/*.yaml
             release/*.blockmap
+          fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
