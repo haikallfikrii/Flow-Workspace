@@ -109,6 +109,11 @@ export async function runUiAgent(page: Page, goal: string, config: UiAgentConfig
         continue
       }
 
+      if (isForbiddenControl(summarize(target))) {
+        history.push(`refused forbidden #${id} "${summarize(target)}" — ${reason}`)
+        continue
+      }
+
       history.push(`click #${id} "${summarize(target)}" — ${reason}`)
       await clickAnnotated(page, id)
       await page.waitForTimeout(1200)
@@ -218,6 +223,8 @@ async function clickGoogleAccountAvatar(page: Page): Promise<boolean> {
       'a[aria-label*="Google Account" i]',
       '[role="button"][aria-label*="Google Account" i]',
       'button[aria-label*="Akun Google" i]',
+      '[aria-label*="Akun Google" i]',
+      '[aria-label*="Google Account" i]',
       '[aria-label*="Account" i][aria-label*="@" i]'
     ].join(', ')
   )
@@ -227,44 +234,93 @@ async function clickGoogleAccountAvatar(page: Page): Promise<boolean> {
     const node = labeled.nth(i)
     if (!(await node.isVisible().catch(() => false))) continue
     const label = ((await node.getAttribute('aria-label').catch(() => '')) ?? '').toLowerCase()
-    if (isForbiddenControl(label)) continue
+    const text = ((await node.innerText().catch(() => '')) ?? '').toLowerCase()
+    if (isForbiddenControl(`${label} ${text}`)) continue
+    const box = await node.boundingBox().catch(() => null)
+    // Prefer controls in the top header band.
+    if (box && box.y > 180) continue
     await node.click({ timeout: 4000 }).catch(() => undefined)
     return true
   }
 
+  // Profile photo in Flow header → click nearest button/parent.
+  const photos = page.locator('img[src*="googleusercontent"]')
+  const photoCount = await photos.count().catch(() => 0)
+  for (let i = 0; i < photoCount; i += 1) {
+    const img = photos.nth(i)
+    if (!(await img.isVisible().catch(() => false))) continue
+    const box = await img.boundingBox().catch(() => null)
+    if (!box || box.y > 180) continue
+    const viewport = page.viewportSize()
+    if (viewport && box.x < viewport.width * 0.55) continue
+    const clickable = img.locator('xpath=ancestor-or-self::*[@role="button" or self::button or self::a][1]')
+    if (await clickable.count().catch(() => 0)) {
+      await clickable.first().click({ timeout: 4000 }).catch(() => undefined)
+      return true
+    }
+    await img.click({ timeout: 4000 }).catch(() => undefined)
+    return true
+  }
+
   // Top-right circular avatar: single letter, or googleusercontent image, in the header band.
+  // Typed via globalThis — main-process TS has no DOM lib.
   const picked = await page.evaluate(() => {
-    const forbidden = /more(_|\s)?options|opsi lainnya|more_vert|settings|help|help_outline|apps|grid|discord|instagram|twitter|upgrade|try it now|new project|menu/i
-    const nodes = [...document.querySelectorAll('button, [role="button"], a, img')]
-    const viewportW = window.innerWidth
-    const candidates: { el: Element; score: number }[] = []
+    type DomEl = {
+      tagName: string
+      textContent: string | null
+      getAttribute(name: string): string | null
+      getBoundingClientRect(): { width: number; height: number; top: number; left: number }
+      querySelector(sel: string): DomEl | null
+      closest(sel: string): DomEl | null
+      click(): void
+    }
+    type DomWin = {
+      innerWidth: number
+      document: { querySelectorAll(sel: string): Iterable<DomEl> }
+    }
+    const win = globalThis as unknown as DomWin
+    const forbidden =
+      /more(_|\s)?options|opsi lainnya|more_vert|more_horiz|settings|help|help_outline|apps|grid_view|discord|instagram|twitter|upgrade|try it now|new project|keyboard_arrow|expand_more|close|search/i
+    const materialOnly =
+      /^(more_vert|more_horiz|settings|help|help_outline|apps|menu|close|search|add|edit|share|download|info|check|arrow_drop_down)$/i
+    const nodes = [...win.document.querySelectorAll('button, [role="button"], a, img')]
+    const viewportW = win.innerWidth
+    const candidates: { el: DomEl; score: number }[] = []
 
     for (const el of nodes) {
       const rect = el.getBoundingClientRect()
       if (rect.width < 8 || rect.height < 8) continue
-      if (rect.top > 120) continue // header band only
-      if (rect.left < viewportW * 0.55) continue // right side
+      if (rect.top > 180) continue
+      if (rect.left < viewportW * 0.5) continue
 
       const aria = (el.getAttribute('aria-label') ?? '').trim()
-      const text = (el.textContent ?? '').trim()
+      const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
       const title = (el.getAttribute('title') ?? '').trim()
       const hay = `${aria} ${text} ${title}`.toLowerCase()
-      if (forbidden.test(hay)) continue
+      if (forbidden.test(hay) || materialOnly.test(text)) continue
 
       let score = 0
-      if (/google account|akun google/i.test(aria)) score += 100
-      if (el.tagName === 'IMG' && (el.getAttribute('src') ?? '').includes('googleusercontent')) score += 80
-      if (el.querySelector?.('img[src*="googleusercontent"]')) score += 70
-      // Circular-ish avatar with a single letter (e.g. "A").
-      if (/^[A-Za-z]$/.test(text) && Math.abs(rect.width - rect.height) < 8) score += 60
-      if (rect.left > viewportW * 0.85) score += 20
+      if (/google account|akun google/i.test(aria)) score += 120
+      if (/@gmail\.|@googlemail\./i.test(aria)) score += 110
+      if (el.tagName === 'IMG' && (el.getAttribute('src') ?? '').includes('googleusercontent')) score += 90
+      if (el.querySelector('img[src*="googleusercontent"]')) score += 85
+      // Circular-ish avatar with a single letter (e.g. "K").
+      if (/^[A-Za-z]$/.test(text) && Math.abs(rect.width - rect.height) < 10 && rect.width >= 24 && rect.width <= 56) {
+        score += 70
+      }
+      // Empty circular button on the far right often wraps the avatar.
+      if (!text && Math.abs(rect.width - rect.height) < 8 && rect.width >= 28 && rect.width <= 56) score += 35
+      if (rect.left > viewportW * 0.88) score += 25
+      else if (rect.left > viewportW * 0.75) score += 10
       if (score === 0) continue
 
-      candidates.push({ el, score: score + rect.left / 1000 })
+      const clickTarget =
+        el.tagName === 'IMG' ? el.closest('button, [role="button"], a') || el : el
+      candidates.push({ el: clickTarget, score: score + rect.left / 1000 })
     }
 
     candidates.sort((a, b) => b.score - a.score)
-    const best = candidates[0]?.el as HTMLElement | undefined
+    const best = candidates[0]?.el
     if (!best) return false
     best.click()
     return true
@@ -274,7 +330,7 @@ async function clickGoogleAccountAvatar(page: Page): Promise<boolean> {
 }
 
 function isForbiddenControl(label: string): boolean {
-  return /more(_|\s)?options|opsi lainnya|more_vert|settings|help|apps|menu|discord|instagram|twitter|upgrade/i.test(
+  return /more(_|\s)?options|opsi lainnya|more_vert|more_horiz|settings|help_outline|\bhelp\b|\bapps\b|grid_view|discord|instagram|twitter|upgrade|try it now|new project/i.test(
     label
   )
 }
@@ -341,6 +397,28 @@ function extractFactsFromText(text: string): Record<string, string> {
 
 async function annotateElements(page: Page): Promise<UiElement[]> {
   return page.evaluate((attr) => {
+    type DomEl = {
+      tagName: string
+      innerText?: string
+      textContent: string | null
+      getAttribute(name: string): string | null
+      setAttribute(name: string, value: string): void
+      getBoundingClientRect(): {
+        width: number
+        height: number
+        top: number
+        left: number
+        bottom: number
+        right: number
+      }
+    }
+    type DomWin = {
+      innerWidth: number
+      innerHeight: number
+      getComputedStyle(el: DomEl): { visibility: string; display: string; opacity: string }
+      document: { querySelectorAll(sel: string): Iterable<DomEl> }
+    }
+    const win = globalThis as unknown as DomWin
     const selectors = [
       'button',
       '[role="button"]',
@@ -351,7 +429,7 @@ async function annotateElements(page: Page): Promise<UiElement[]> {
       'img[src*="googleusercontent"]'
     ].join(',')
 
-    const nodes = [...document.querySelectorAll(selectors)]
+    const nodes = [...win.document.querySelectorAll(selectors)]
     const out: {
       id: number
       tag: string
@@ -367,19 +445,27 @@ async function annotateElements(page: Page): Promise<UiElement[]> {
     }[] = []
 
     let id = 1
-    for (const node of nodes) {
-      const el = node as HTMLElement
+    for (const el of nodes) {
       const rect = el.getBoundingClientRect()
       if (rect.width < 4 || rect.height < 4) continue
-      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) continue
+      if (rect.bottom < 0 || rect.top > win.innerHeight || rect.right < 0 || rect.left > win.innerWidth) continue
 
-      const style = window.getComputedStyle(el)
+      const style = win.getComputedStyle(el)
       if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) continue
 
-      el.setAttribute(attr, String(id))
       const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80)
       const ariaLabel = (el.getAttribute('aria-label') || '').trim().slice(0, 120)
       const title = (el.getAttribute('title') || '').trim().slice(0, 80)
+      // Skip obvious chrome clutter so the planner never sees them as options.
+      const hay = `${ariaLabel} ${text} ${title}`.toLowerCase()
+      if (
+        /more(_|\s)?options|opsi lainnya|more_vert|more_horiz/.test(hay) ||
+        /^(more_vert|more_horiz|settings|help|help_outline|apps|menu)$/i.test(text)
+      ) {
+        continue
+      }
+
+      el.setAttribute(attr, String(id))
       const role = (el.getAttribute('role') || el.tagName.toLowerCase()).trim()
 
       out.push({
@@ -396,7 +482,7 @@ async function annotateElements(page: Page): Promise<UiElement[]> {
         h: Math.round(rect.height)
       })
       id += 1
-      if (out.length >= 60) break
+      if (out.length >= 80) break
     }
 
     return out
@@ -412,11 +498,12 @@ async function clickAnnotated(page: Page, id: number): Promise<void> {
     return
   }
 
-  // Fallback: evaluate click by attribute.
   await page.evaluate(
     ({ attr, id }) => {
-      const el = document.querySelector(`[${attr}="${id}"]`) as HTMLElement | null
-      el?.click()
+      type DomEl = { click(): void }
+      type DomWin = { document: { querySelector(sel: string): DomEl | null } }
+      const win = globalThis as unknown as DomWin
+      win.document.querySelector(`[${attr}="${id}"]`)?.click()
     },
     { attr: ATTR, id }
   )
@@ -425,7 +512,10 @@ async function clickAnnotated(page: Page, id: number): Promise<void> {
 async function clearAnnotations(page: Page): Promise<void> {
   await page
     .evaluate((attr) => {
-      for (const node of document.querySelectorAll(`[${attr}]`)) node.removeAttribute(attr)
+      type DomEl = { removeAttribute(name: string): void }
+      type DomWin = { document: { querySelectorAll(sel: string): Iterable<DomEl> } }
+      const win = globalThis as unknown as DomWin
+      for (const node of win.document.querySelectorAll(`[${attr}]`)) node.removeAttribute(attr)
     }, ATTR)
     .catch(() => undefined)
 }
@@ -440,33 +530,45 @@ async function decide(args: {
   model: string
   baseUrl?: string
 }): Promise<AgentDecision> {
-  const catalog = args.elements.map((el) => ({
-    id: el.id,
-    role: el.role,
-    name: el.name,
-    text: el.text,
-    ariaLabel: el.ariaLabel,
-    xy: `${el.x},${el.y}`,
-    size: `${el.w}x${el.h}`
-  }))
+  const catalog = args.elements
+    .filter((el) => !isForbiddenControl(`${el.ariaLabel} ${el.text} ${el.title} ${el.name}`))
+    .map((el) => ({
+      id: el.id,
+      role: el.role,
+      name: el.name,
+      text: el.text,
+      ariaLabel: el.ariaLabel,
+      x: el.x,
+      y: el.y,
+      xy: `${el.x},${el.y}`,
+      size: `${el.w}x${el.h}`,
+      cornerHint: el.y < 160 ? 'top' : 'body'
+    }))
+
+  const maxX = Math.max(0, ...catalog.map((el) => el.x))
+  for (const el of catalog) {
+    if (el.y < 160 && maxX > 0 && el.x >= maxX * 0.85) el.cornerHint = 'TOP_RIGHT'
+  }
 
   const messages: ChatMessage[] = [
     {
       role: 'system',
       content: [
         'You are FarmFlow\'s browser co-pilot for Google Flow (labs.google / flow.google.com).',
-        'You see a catalog of VISIBLE interactive elements from the current tab.',
-        'Choose ONE next action as JSON only:',
+        'You READ the live tab: URL, visible text, and a catalog of interactive elements.',
+        'Think: what is on screen now? which single control advances the goal? Then answer JSON only:',
         '{"action":"click"|"extract"|"escape"|"done"|"fail","elementId":number?,"reason":string,"extracted":object?}',
         '',
-        'Rules:',
-        '- Prefer precise controls by aria-label / visible name.',
-        '- NEVER click More options / Opsi lainnya / more_vert / three-dot menus unless the goal explicitly asks for that menu.',
-        '- For account/email/credits: click the Google account avatar (circular letter / googleusercontent photo) at the TOP-RIGHT of the Flow page — not Chrome\'s browser profile chip.',
+        'Hard rules:',
+        '- NEVER click More options / Opsi lainnya / more_vert / three-dot / overflow menus unless the goal explicitly names that menu.',
+        '- Those forbidden controls are already removed from the catalog — do not invent them.',
+        '- For account/email/credits: click the Google account avatar (circular letter OR googleusercontent photo) with cornerHint=TOP_RIGHT. Not Chrome browser profile UI.',
+        '- Prefer aria-label / visible name matches over vague guesses.',
         '- If the account popup already shows email and "N Google Flow credits", action=extract or done and fill extracted.',
         '- extracted keys when relevant: email, credits (digits only), displayName.',
         '- If the goal is already satisfied, action=done.',
-        '- If impossible, action=fail with a short reason.'
+        '- If impossible after reading the tab, action=fail with a short reason.',
+        '- One action per turn. Be precise — Flow UI labels change by locale; use meaning, not exact English only.'
       ].join('\n')
     },
     {
