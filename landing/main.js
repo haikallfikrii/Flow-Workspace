@@ -3,7 +3,7 @@
  */
 (() => {
   const root = document.documentElement
-  const VERSION = '1.0.7'
+  const VERSION = '1.0.8'
   const RELEASE_BASE = `https://github.com/haikallfikrii/Flow-Workspace/releases/download/v${VERSION}`
 
   const PLATFORMS = {

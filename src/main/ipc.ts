@@ -24,7 +24,7 @@ import { assertUniqueClipBindings, resolveSceneClip } from './services/clip-iden
 import { inspectFlow, type FlowDiagnostics } from './services/flow-provider'
 import { FlowUiError } from './services/flow-provider'
 import { FlowRecoverError, recoverPlanFromFlow } from './services/flow-recover'
-import { planScenes, PlannerError, PlannerKeyMissingError } from './services/scene-planner'
+import { inferAspectRatio, planScenes, PlannerError, PlannerKeyMissingError } from './services/scene-planner'
 import { clearSecret, hasSecret, setSecret, type SecretName } from './services/secrets'
 import { type GenerationEngine } from './services/generation-engine'
 import { fromMediaUrl, toMediaUrl } from './services/media-url'
@@ -418,7 +418,8 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
           mode: input.mode,
           brief: input.brief,
           targetDurationSeconds: input.targetDurationSeconds,
-          aspectRatio: store.settings.defaults.aspectRatio,
+          // Brief wins when it says 9:16 / vertical — Settings is only the fallback.
+          aspectRatio: inferAspectRatio(input.brief, store.settings.defaults.aspectRatio),
           model: store.settings.plannerModel,
           baseUrl: store.settings.plannerBaseUrl
         })

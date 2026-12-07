@@ -37,6 +37,13 @@ function chatCompletionsUrl(baseUrl: string): string {
   return `${trimmed}/chat/completions`
 }
 
+/** Prefer aspect stated in the brief over Settings defaults. */
+export function inferAspectRatio(brief: string, fallback: FlowAspectRatio): FlowAspectRatio {
+  if (/9\s*:\s*16|\bvertical\b|\bportrait\b|\breels?\b|\btiktok\b|\bshorts?\b/i.test(brief)) return '9:16'
+  if (/16\s*:\s*9|\bwidescreen\b|\blandscape\b/i.test(brief)) return '16:9'
+  return fallback
+}
+
 /**
  * Flow renders in fixed clip lengths, so the planner is told to compose the
  * runtime out of those exact durations. Anything else would have to be trimmed
@@ -57,7 +64,9 @@ function systemPrompt(mode: PlanMode): string {
       : [
           'You plan short AI-generated videos as a sequence of individual shots.',
           '',
-          'Expand the brief into a coherent sequence with a beginning, middle and end.'
+          'Expand the brief into a coherent sequence with a beginning, middle and end.',
+          'Obey the brief literally: product category, protagonist, setting, story arc,',
+          'language/accent notes, and any shot list already given. Do not invent a second plot.'
         ]
 
   return [
@@ -69,27 +78,41 @@ function systemPrompt(mode: PlanMode): string {
       ? 'Use as many shots as the story needs; the requested runtime is a guide, not a limit.'
       : 'The shot durations must add up to the requested total runtime, or as close as those values allow.',
     '',
+    'CONTINUITY IS THE PRODUCT:',
+    '- One continuous film / ad. Same world, same lighting language, same lens feel in every shot.',
+    '- Recurring people MUST be identical adult subjects across every shot — same face, age, hair, outfit.',
+    '- Restate the FULL protagonist description (age, ethnicity, hair, facial hair, clothing) in EVERY shot prompt.',
+    '- Restate the FULL setting (place, time of day, lighting, key props) in EVERY shot prompt.',
+    '- Never introduce a new main subject mid-sequence (no babies, children, animals-as-hero, random strangers,',
+    '  nursery props, storybooks, classrooms) unless the brief explicitly asks for them.',
+    '- If the brief is an advertisement / POS / app demo / product story, every shot must serve THAT product story.',
+    '  Keep the fear → solution → benefit → CTA arc if the brief provides one. Do not drift into unrelated genres.',
+    '- Voiceover lines from the brief (if any) should be embedded as spoken dialogue / VO cues inside the matching shot prompts.',
+    '- Negative constraints from the brief (no logos, no subtitles, no on-screen text, no English speech, etc.)',
+    '  must be repeated in every shot prompt.',
+    '',
     'Rules for the prompts you write:',
     '- Write each shot prompt so it stands alone: the model rendering shot 3 cannot see shots 1 and 2.',
-    '- Restate setting, lighting, time of day and camera framing in every shot, so the look stays consistent.',
     '- Describe one continuous camera take per shot. No cuts inside a shot.',
-    '- Refer to recurring people or creatures by their character tag, written as @tag.',
-    '- Do not mention shot numbers, transitions, edits, captions, text overlays or audio cues.',
-    '- Never state the aspect ratio or resolution. That is set as a separate control, and',
-    '  repeating it in the prompt wastes words and can confuse the renderer.',
+    '- Refer to recurring people by their character tag, written as @tag, AND still spell out their look.',
+    '- Prefer photoreal documentary / live-action language when the brief asks for it — never cartoon, anime,',
+    '  illustration, children’s book, or stock-b-roll that breaks the world.',
+    '- Do not mention shot numbers, transitions, edits, captions, text overlays or audio cues as meta instructions',
+    '  (except VO lines that belong in the film).',
+    '- Never state the aspect ratio or resolution. That is set as a separate control.',
     '',
     'The renderer refuses prompts that breach its content policy, and a refused shot still',
     'costs a slot and the time to find out. Write prompts that will actually render:',
     '- Invent original people. Never name or describe a real, identifiable person — no',
     '  public figures, celebrities, politicians or anyone recognisable as a specific human.',
-    '- No brands, logos, trademarks, or characters from existing films, games or comics.',
+    '- No brands, logos, trademarks, or characters from existing films, games or comics',
+    '  (unless the brief is explicitly about a fictional product name the user invented for the ad).',
     '- No blood, wounds, gore, corpses, or violence being inflicted. Convey danger through',
     '  aftermath, reaction, tension, shadow and sound-free implication instead of depiction.',
     '- Nothing sexual or suggestive. Describe clothing plainly and keep framing non-intimate.',
     '- No weapons pointed at people, no self-harm, no drug use, no hateful or extremist',
     '  imagery or symbols.',
-    '- Take particular care with children: if a minor appears, keep them clothed, safe,',
-    '  ordinary and incidental to the shot.',
+    '- Do NOT invent children or babies for “cute” openers. Adults only unless the brief requires a minor.',
     '- Avoid words that read as violent out of context. Prefer "camera moves in" to',
     '  "shooting", "push in" to "trigger", and describe a "still figure" rather than a body.',
     '- Do not depict real events, disasters, or anything that could pass as real footage of',
@@ -101,10 +124,14 @@ function systemPrompt(mode: PlanMode): string {
     'Return ONLY a JSON object of this exact shape:',
     '{',
     '  "characters": [{"tag": "single_word_tag", "name": "Short name", "description": "Appearance, clothing, age, manner - specific enough to redraw consistently"}],',
-    '  "scenes": [{"title": "Four to six words", "prompt": "The full shot description", "durationSeconds": 8, "characterTags": ["single_word_tag"]}]',
+    '  "setting": "One sentence: place + time of day + lighting + key props that every shot must reuse",',
+    '  "style": "One sentence: visual style lock (e.g. photoreal Malaysian F&B documentary, warm tungsten, handheld)",',
+    '  "negatives": "Comma-separated forbidden subjects/props for THIS film (always include: babies, children, nursery, unrelated books, cartoon look — plus anything that would break the brief)",',
+    '  "scenes": [{"title": "Four to six words", "prompt": "The full shot description", "durationSeconds": 8, "characterTags": ["single_word_tag"], "voLine": "Exact spoken line for this shot, or empty string"}]',
     '}',
     '',
-    'Character tags are lowercase, no spaces, underscores allowed. Omit characters entirely if the video has no recurring subject.'
+    'Character tags are lowercase, no spaces, underscores allowed. Omit characters entirely if the video has no recurring subject.',
+    'Every scene.prompt MUST already include the protagonist description, setting, style, and negatives — do not rely on later shots to “remember”.'
   ].join('\n')
 }
 
@@ -116,6 +143,12 @@ function userPrompt(request: PlanRequest): string {
     // Given as framing context only; the renderer is told the ratio separately.
     `Framing: ${request.aspectRatio === '9:16' ? 'vertical' : 'widescreen'} — compose for it, but never mention it.`,
     '',
+    'Fidelity checklist (must pass):',
+    '- Same adult cast in every shot where the brief uses a protagonist.',
+    '- Same location / time-of-day / lighting language.',
+    '- No off-brief subjects (babies, nurseries, random books, etc.) unless written in the brief.',
+    '- If the brief lists numbered scenes or a VO script, map them 1:1 in order.',
+    '',
     request.mode === 'story' ? 'Story to cut into shots:' : 'Brief:',
     request.brief.trim()
   ].join('\n')
@@ -123,7 +156,16 @@ function userPrompt(request: PlanRequest): string {
 
 interface RawPlan {
   characters?: { tag?: unknown; name?: unknown; description?: unknown }[]
-  scenes?: { title?: unknown; prompt?: unknown; durationSeconds?: unknown; characterTags?: unknown }[]
+  setting?: unknown
+  style?: unknown
+  negatives?: unknown
+  scenes?: {
+    title?: unknown
+    prompt?: unknown
+    durationSeconds?: unknown
+    characterTags?: unknown
+    voLine?: unknown
+  }[]
 }
 
 /**
@@ -140,16 +182,20 @@ export async function planScenes(request: PlanRequest): Promise<ScenePlan> {
     )
   }
 
+  const aspectRatio = inferAspectRatio(request.brief, request.aspectRatio)
+  const normalized: PlanRequest = { ...request, aspectRatio }
+
   const endpoint = chatCompletionsUrl(request.baseUrl?.trim() || DEFAULT_PLANNER_BASE_URL)
 
   const body = {
     model: request.model,
-    temperature: 0.7,
+    // Low temperature keeps ads / product briefs faithful instead of “creative drift”.
+    temperature: request.mode === 'story' ? 0.4 : 0.35,
     // Ask for JSON explicitly so we are parsing a document, not prose.
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: systemPrompt(request.mode) },
-      { role: 'user', content: userPrompt(request) }
+      { role: 'user', content: userPrompt(normalized) }
     ]
   }
 
@@ -185,7 +231,7 @@ export async function planScenes(request: PlanRequest): Promise<ScenePlan> {
   const content = payload?.choices?.[0]?.message?.content
   if (!content) throw new PlannerError('The planner returned an empty response.')
 
-  return buildPlan(request, parsePlan(content))
+  return buildPlan(normalized, parsePlan(content))
 }
 
 async function describeHttpFailure(response: Response, model: string): Promise<string> {
@@ -234,6 +280,9 @@ function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' && value.trim() ? value.trim() : fallback
 }
 
+const DEFAULT_NEGATIVES =
+  'babies, toddlers, children, nursery, children’s picture books, alphabet blocks, cartoon, anime, illustration, stock classroom, unrelated animals as main subject, random strangers replacing the protagonist, on-screen logos, burnt-in subtitles, readable UI chrome invented by the model'
+
 /**
  * Normalises whatever the model produced into the app's own shape. Everything
  * here is defensive: a plan that is 90% right should be editable in the
@@ -256,15 +305,30 @@ function buildPlan(request: PlanRequest, raw: RawPlan): ScenePlan {
     .filter((character) => character.description.length > 0 || character.name.length > 0)
 
   const knownTags = new Set(characters.map((character) => character.tag))
+  const setting = text(raw.setting)
+  const style = text(raw.style)
+  const negatives = text(raw.negatives, DEFAULT_NEGATIVES)
 
   const scenes: Scene[] = (raw.scenes ?? [])
     .map((entry, index): Scene | null => {
-      const prompt = text(entry?.prompt)
-      if (!prompt) return null
+      const basePrompt = text(entry?.prompt)
+      if (!basePrompt) return null
 
       const tags = Array.isArray(entry?.characterTags)
         ? entry.characterTags.map((tag) => toTag(tag, '')).filter((tag) => tag && knownTags.has(tag))
-        : []
+        : characters.length === 1
+          ? [characters[0]!.tag]
+          : []
+
+      const voLine = text(entry?.voLine)
+      const prompt = hardenShotPrompt({
+        prompt: basePrompt,
+        characters: characters.filter((character) => tags.includes(character.tag)),
+        setting,
+        style,
+        negatives,
+        voLine
+      })
 
       return {
         id: randomUUID(),
@@ -300,9 +364,11 @@ function buildPlan(request: PlanRequest, raw: RawPlan): ScenePlan {
     styleReferences: [],
     consistencyLock: [
       `One continuous short film (${framing})`,
-      'keep lighting, color palette, lens feel and locations matching from shot to shot',
+      setting ? `setting lock: ${setting}` : 'keep locations matching from shot to shot',
+      style ? `style lock: ${style}` : 'keep lighting, color palette, lens feel matching from shot to shot',
       castLock ? `recurring cast must stay identical — ${castLock}` : '',
-      'do not change art style mid-sequence'
+      `forbidden: ${negatives}`,
+      'do not change art style or protagonist mid-sequence'
     ]
       .filter(Boolean)
       .join('; '),
@@ -310,4 +376,39 @@ function buildPlan(request: PlanRequest, raw: RawPlan): ScenePlan {
     createdAt,
     updatedAt: createdAt
   }
+}
+
+/** Bake continuity + negatives into every shot so Flow cannot “forget” the brief. */
+function hardenShotPrompt(args: {
+  prompt: string
+  characters: Character[]
+  setting: string
+  style: string
+  negatives: string
+  voLine: string
+}): string {
+  const parts = [args.prompt.trim()]
+
+  if (args.voLine) {
+    const already = args.prompt.toLowerCase().includes(args.voLine.toLowerCase().slice(0, 24))
+    if (!already) parts.push(`A voice says: "${args.voLine}"`)
+  }
+
+  const locks: string[] = []
+  if (args.characters.length > 0) {
+    locks.push(
+      `SAME protagonist(s) — ${args.characters
+        .map((character) => {
+          const look = character.description.trim() || 'as previously established'
+          return `${character.name} (@${character.tag}): ${look.replace(/\.$/, '')}`
+        })
+        .join('; ')}`
+    )
+  }
+  if (args.setting) locks.push(`SAME setting — ${args.setting.replace(/\.$/, '')}`)
+  if (args.style) locks.push(`SAME style — ${args.style.replace(/\.$/, '')}`)
+  locks.push(`Do NOT show: ${args.negatives}`)
+
+  parts.push(locks.join('. ') + '.')
+  return parts.join('\n\n')
 }
