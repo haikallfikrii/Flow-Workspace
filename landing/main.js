@@ -1,238 +1,130 @@
 /**
- * FarmFlow Landing — Interactive Features
- * - Scroll reveal animations
- * - Atmospheric parallax
- * - Product mock tilt
- * - Use-case tab switching
- * - FAQ accordion (native <details>)
- * - OS-based download highlight
+ * FarmFlow landing interactions — mirrored from openfilm.dev behaviours:
+ * sticky header border, theme toggle, command picker, showcase tabs/pager, OS download.
  */
+(() => {
+  const root = document.documentElement
 
-;(() => {
-  'use strict'
+  // Sticky header border (OpenFilm .top.scrolled)
+  const top = document.getElementById('topbar')
+  const onScroll = () => {
+    if (!top) return
+    top.classList.toggle('scrolled', window.scrollY > 8)
+  }
+  onScroll()
+  window.addEventListener('scroll', onScroll, { passive: true })
 
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // Theme toggle
+  const themeBtn = document.querySelector('[data-theme-toggle]')
+  themeBtn?.addEventListener('click', () => {
+    const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light'
+    root.setAttribute('data-theme', next)
+    try {
+      localStorage.setItem('ff-theme', next)
+    } catch (_) {}
+  })
 
-  // =========================================
-  // Scroll Reveal
-  // =========================================
-  const reveals = document.querySelectorAll('.reveal')
+  // Command picker + copy
+  const cmd = document.querySelector('[data-cmd]')
+  if (cmd) {
+    const pick = cmd.querySelector('.pick')
+    const code = cmd.querySelector('[data-show]')
+    const label = cmd.querySelector('[data-label]')
+    const menu = cmd.querySelector('.menu')
+    const copy = cmd.querySelector('.copy')
 
-  if (prefersReducedMotion) {
-    reveals.forEach((el) => el.classList.add('in'))
-  } else if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('in')
-            observer.unobserve(entry.target)
-          }
+    pick?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const open = cmd.classList.toggle('open')
+      pick.setAttribute('aria-expanded', open ? 'true' : 'false')
+    })
+
+    menu?.querySelectorAll('button[data-cmd]').forEach((button) => {
+      button.addEventListener('click', () => {
+        menu.querySelectorAll('button').forEach((item) => item.setAttribute('aria-checked', 'false'))
+        button.setAttribute('aria-checked', 'true')
+        if (code) code.textContent = button.getAttribute('data-cmd') || ''
+        if (label) label.textContent = button.getAttribute('data-label') || 'Build'
+        cmd.classList.remove('open')
+        pick?.setAttribute('aria-expanded', 'false')
+      })
+    })
+
+    copy?.addEventListener('click', async () => {
+      const text = code?.textContent || ''
+      try {
+        await navigator.clipboard.writeText(text)
+        copy.setAttribute('aria-label', 'Copied')
+        setTimeout(() => copy.setAttribute('aria-label', 'Copy'), 1200)
+      } catch (_) {}
+    })
+
+    document.addEventListener('click', () => {
+      cmd.classList.remove('open')
+      pick?.setAttribute('aria-expanded', 'false')
+    })
+  }
+
+  // Showcase tabs + pager (6 visible / page like OpenFilm)
+  const showcase = document.querySelector('[data-showcase]')
+  if (showcase) {
+    const tabs = [...showcase.querySelectorAll('[role="tab"]')]
+    const panels = [...showcase.querySelectorAll('[data-panel]')]
+    const count = showcase.querySelector('[data-count]')
+    const prev = showcase.querySelector('[data-prev]')
+    const next = showcase.querySelector('[data-next]')
+    let page = 0
+    const pageSize = 6
+
+    const activePanel = () => panels.find((panel) => !panel.hasAttribute('hidden'))
+
+    const renderPage = () => {
+      const panel = activePanel()
+      if (!panel) return
+      const figures = [...panel.querySelectorAll('figure')]
+      const pages = Math.max(1, Math.ceil(figures.length / pageSize))
+      page = Math.min(page, pages - 1)
+      figures.forEach((figure, index) => {
+        const show = index >= page * pageSize && index < page * pageSize + pageSize
+        figure.toggleAttribute('hidden', !show)
+      })
+      if (count) count.textContent = `${page + 1} / ${pages}`
+      if (prev) prev.disabled = page <= 0
+      if (next) next.disabled = page >= pages - 1
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const name = tab.getAttribute('data-tab')
+        tabs.forEach((item) => item.setAttribute('aria-selected', item === tab ? 'true' : 'false'))
+        panels.forEach((panel) => {
+          panel.toggleAttribute('hidden', panel.getAttribute('data-panel') !== name)
         })
-      },
-      {
-        threshold: 0.15,
-        rootMargin: '0px 0px -10% 0px',
-      }
-    )
-    reveals.forEach((el) => observer.observe(el))
-  } else {
-    reveals.forEach((el) => el.classList.add('in'))
-  }
-
-  // =========================================
-  // Atmospheric Parallax (glow orbs)
-  // =========================================
-  if (!prefersReducedMotion) {
-    const glows = document.querySelectorAll('.glow')
-    let targetX = 0
-    let targetY = 0
-    let currentX = 0
-    let currentY = 0
-
-    document.addEventListener(
-      'pointermove',
-      (e) => {
-        targetX = (e.clientX / window.innerWidth - 0.5) * 2
-        targetY = (e.clientY / window.innerHeight - 0.5) * 2
-      },
-      { passive: true }
-    )
-
-    const parallaxTick = () => {
-      currentX += (targetX - currentX) * 0.04
-      currentY += (targetY - currentY) * 0.04
-
-      glows.forEach((glow, i) => {
-        const depth = 0.03 + i * 0.02
-        const x = currentX * depth * 100
-        const y = currentY * depth * 60
-        glow.style.transform = `translate3d(${x}px, ${y}px, 0)`
+        page = 0
+        renderPage()
       })
+    })
 
-      requestAnimationFrame(parallaxTick)
-    }
+    prev?.addEventListener('click', () => {
+      page -= 1
+      renderPage()
+    })
+    next?.addEventListener('click', () => {
+      page += 1
+      renderPage()
+    })
 
-    requestAnimationFrame(parallaxTick)
+    renderPage()
   }
 
-  // =========================================
-  // Product Mock Tilt
-  // =========================================
-  const tiltEl = document.querySelector('[data-tilt]')
-
-  if (tiltEl && !prefersReducedMotion) {
-    let isHovering = false
-
-    tiltEl.addEventListener('pointerenter', () => {
-      isHovering = true
-    })
-
-    tiltEl.addEventListener('pointermove', (e) => {
-      if (!isHovering) return
-      const rect = tiltEl.getBoundingClientRect()
-      const x = (e.clientX - rect.left) / rect.width - 0.5
-      const y = (e.clientY - rect.top) / rect.height - 0.5
-      tiltEl.style.transform = `perspective(1000px) rotateY(${x * 6}deg) rotateX(${-y * 5}deg)`
-    })
-
-    tiltEl.addEventListener('pointerleave', () => {
-      isHovering = false
-      tiltEl.style.transform = ''
-    })
-  }
-
-  // =========================================
-  // Use-Case Tab Switching
-  // =========================================
-  const tabs = document.querySelectorAll('.tab[role="tab"]')
-  const panels = document.querySelectorAll('.use-panel[role="tabpanel"]')
-
-  const switchTab = (newTab) => {
-    tabs.forEach((t) => {
-      t.classList.remove('active')
-      t.setAttribute('aria-selected', 'false')
-    })
-
-    panels.forEach((p) => {
-      p.classList.remove('active')
-      p.hidden = true
-    })
-
-    newTab.classList.add('active')
-    newTab.setAttribute('aria-selected', 'true')
-
-    const panelId = newTab.getAttribute('aria-controls')
-    const panel = document.getElementById(panelId)
-    if (panel) {
-      panel.classList.add('active')
-      panel.hidden = false
-    }
-  }
-
-  tabs.forEach((tab) => {
-    tab.addEventListener('click', () => switchTab(tab))
-
-    tab.addEventListener('keydown', (e) => {
-      const idx = Array.from(tabs).indexOf(tab)
-      let newIdx = idx
-
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        e.preventDefault()
-        newIdx = (idx + 1) % tabs.length
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        newIdx = (idx - 1 + tabs.length) % tabs.length
-      } else if (e.key === 'Home') {
-        e.preventDefault()
-        newIdx = 0
-      } else if (e.key === 'End') {
-        e.preventDefault()
-        newIdx = tabs.length - 1
-      }
-
-      if (newIdx !== idx) {
-        switchTab(tabs[newIdx])
-        tabs[newIdx].focus()
-      }
-    })
+  // Linux download visibility (OpenFilm only toggles mac/win; we add linux)
+  const os = root.getAttribute('data-os')
+  document.querySelectorAll('[data-os-only]').forEach((el) => {
+    const only = el.getAttribute('data-os-only')
+    if (only && only !== os) el.style.display = 'none'
   })
 
-  // =========================================
-  // FAQ Accordion ARIA
-  // =========================================
-  const faqItems = document.querySelectorAll('.faq-item')
-
-  faqItems.forEach((item) => {
-    const summary = item.querySelector('summary')
-    if (summary) {
-      summary.setAttribute('aria-expanded', item.open ? 'true' : 'false')
-
-      item.addEventListener('toggle', () => {
-        summary.setAttribute('aria-expanded', item.open ? 'true' : 'false')
-      })
-    }
+  document.querySelector('[data-scroll-features]')?.addEventListener('click', () => {
+    document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })
   })
-
-  // =========================================
-  // OS Detection & Download Highlight
-  // =========================================
-  const detectOS = () => {
-    const ua = navigator.userAgent.toLowerCase()
-    const platform = navigator.platform?.toLowerCase() || ''
-
-    if (/mac|iphone|ipad|ipod/.test(ua) || platform.startsWith('mac')) {
-      return 'mac'
-    }
-    if (/linux|android/.test(ua) && !/android/.test(ua)) {
-      return 'linux'
-    }
-    if (/android/.test(ua)) {
-      return 'linux' // close enough for desktop
-    }
-    return 'windows'
-  }
-
-  const userOS = detectOS()
-  const downloadBtns = document.querySelectorAll('.btn-download[data-os]')
-
-  downloadBtns.forEach((btn) => {
-    if (btn.dataset.os === userOS) {
-      btn.classList.add('is-detected')
-    }
-  })
-
-  // =========================================
-  // Smooth Header Fade on Scroll
-  // =========================================
-  const header = document.querySelector('.site-header')
-
-  if (header) {
-    let lastScroll = 0
-    let ticking = false
-
-    window.addEventListener(
-      'scroll',
-      () => {
-        lastScroll = window.scrollY
-        if (!ticking) {
-          requestAnimationFrame(() => {
-            if (lastScroll > 100) {
-              header.style.background =
-                'linear-gradient(to bottom, rgba(12, 16, 10, 0.95) 0%, rgba(12, 16, 10, 0.8) 100%)'
-              header.style.backdropFilter = 'blur(12px)'
-              header.style.webkitBackdropFilter = 'blur(12px)'
-            } else {
-              header.style.background = ''
-              header.style.backdropFilter = ''
-              header.style.webkitBackdropFilter = ''
-            }
-            ticking = false
-          })
-          ticking = true
-        }
-      },
-      { passive: true }
-    )
-  }
 })()
