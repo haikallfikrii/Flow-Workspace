@@ -120,43 +120,37 @@
               <span>Star on GitHub</span>
             </a>
 
-            <a
-              class="btn dl-mac"
-              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
-              data-download="mac"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path
-                  d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.79-3.33-1.81-1.42-.14-2.77.84-3.49.84-.72 0-1.83-.82-3.01-.8-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.2.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.59-.75 2.99-.75 1.39 0 1.79.75 3.01.72 1.24-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.69ZM14.07 5.85c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.78-.97 2.83 1.02.08 2.07-.52 2.71-1.29Z"
-                ></path>
-              </svg>
-              <span>Download for Mac</span>
-            </a>
-
-            <a
-              class="btn dl-win"
-              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
-              data-download="win"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M3 5.1 10.4 4v7.1H3V5.1Zm8.4-1.2L21 2.5v8.6h-9.6V3.9ZM3 12.9h7.4V20L3 18.9v-6Zm8.4 0H21v8.6l-9.6-1.4v-7.2Z"></path>
-              </svg>
-              <span>Download for Windows</span>
-            </a>
-
-            <a
-              class="btn"
-              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
-              data-download="linux"
-              data-os-only="linux"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path
-                  d="M12.5 2c-.8 0-2.5.4-2.5 2.7 0 1.6.6 2.9.9 3.8-1 .4-3.4 1.6-3.4 4.7 0 3.1 2 4.7 3.8 5.4-.1.4-.3 1.3-.3 1.7 0 1 .5 1.5 1.3 1.5.6 0 1.1-.3 1.4-.3.3 0 .8.3 1.4.3.8 0 1.3-.5 1.3-1.5 0-.5-.2-1.4-.3-1.8 1.8-.8 3.7-2.4 3.7-5.5 0-3-2.3-4.3-3.4-4.6.3-1 .9-2.3.9-3.8C16.7 2.4 15 2 14.2 2h-1.7Zm-2.8 15.2c-.7-.2-1.7-1.1-1.7-2.8 0-1.8 1.2-2.6 1.9-2.9.6 1.6 1.5 2.8 2.6 3.4-.9.5-1.9 1-2.8 2.3Zm5.8 0c-1-1.2-1.9-1.7-2.7-2.1 1-.6 2-1.8 2.6-3.5.8.3 1.9 1.2 1.9 3 0 1.7-1.2 2.5-1.8 2.6Z"
-                ></path>
-              </svg>
-              <span>Download for Linux</span>
-            </a>
+            <!-- Auto-detect OS + manual switch; href points at real release assets -->
+            <div class="dl" data-download-picker>
+              <button class="dl-pick" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Choose platform">
+                <span class="dl-pick-icon" data-dl-icon aria-hidden="true"></span>
+                <span data-dl-platform>macOS</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6"></path>
+                </svg>
+              </button>
+              <a class="btn solid dl-go" data-dl-link href="#" download>
+                <span class="dl-go-icon" data-dl-go-icon aria-hidden="true"></span>
+                <span data-dl-label>Download for Mac</span>
+              </a>
+              <div class="dl-menu" role="menu" hidden>
+                <button type="button" role="menuitemradio" data-platform="mac" aria-checked="false">
+                  <span class="dl-menu-icon" data-icon-mac aria-hidden="true"></span>
+                  <span><b>macOS</b><small>Apple Silicon · .dmg</small></span>
+                  <span class="ck">✓</span>
+                </button>
+                <button type="button" role="menuitemradio" data-platform="win" aria-checked="false">
+                  <span class="dl-menu-icon" data-icon-win aria-hidden="true"></span>
+                  <span><b>Windows</b><small>x64 installer · .exe</small></span>
+                  <span class="ck">✓</span>
+                </button>
+                <button type="button" role="menuitemradio" data-platform="linux" aria-checked="false">
+                  <span class="dl-menu-icon" data-icon-linux aria-hidden="true"></span>
+                  <span><b>Linux</b><small>x64 · .AppImage</small></span>
+                  <span class="ck">✓</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="screen">
