@@ -1,6 +1,8 @@
-# Flow Workspace
+# FarmFlow
 
 Plan a video as a shot list, render every shot through Google Flow across several of your own Google accounts in parallel, and join the result into one file.
+
+Marketing / download site lives in [`landing/`](./landing/) (also published on the `landing` branch for Hostinger).
 
 Electron + React + TypeScript + TailwindCSS. Playwright does double duty: it drives the end-to-end tests, and it powers the per-account persistent browser profiles that generations run through. Groq turns a brief — or a story you already wrote — into the shot list.
 

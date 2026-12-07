@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Film, FolderOpen } from 'lucide-react'
 import type { ScenePlan } from '@shared/types'
 import { Button } from '@/components/ui/Button'
+import { MediaVideo } from '@/components/ui/MediaVideo'
 import { useWorkspaceStore } from '@/store/workspace-store'
 
 /**
@@ -42,7 +43,7 @@ export function StitchBar({ plan }: { plan: ScenePlan }): ReactNode {
               ? 'FFmpeg not found on PATH — install it to enable joining.'
               : rendered === 0
                 ? 'No shots rendered yet.'
-                : `${rendered} of ${total} shots rendered · joined in storyboard order`}
+                : `${rendered} of ${total} shots rendered · joined in storyboard order · duplicate clips are refused`}
           </p>
         </div>
 
@@ -74,11 +75,10 @@ export function StitchBar({ plan }: { plan: ScenePlan }): ReactNode {
       </div>
 
       {project?.stitchedUrl && (
-        <video
-          key={project.stitchedUrl}
+        <MediaVideo
           src={project.stitchedUrl}
-          controls
           className="mt-3 max-h-80 w-full rounded-xl border border-edge-subtle bg-canvas-sunken"
+          frameClassName="mt-3 max-h-80 w-full"
         />
       )}
     </div>

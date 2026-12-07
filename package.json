@@ -1,9 +1,9 @@
 {
   "name": "flow-workspace",
   "version": "1.0.0",
-  "description": "A desktop workspace for prompt-driven media generation, with per-client persistent browser profiles.",
+  "description": "FarmFlow — a desktop workspace for prompt-driven media generation, with per-client persistent browser profiles.",
   "main": "./out/main/index.js",
-  "author": "SJbuilds",
+  "author": "FarmFlow",
   "license": "MIT",
   "private": true,
   "repository": {
@@ -81,8 +81,8 @@
     "zustand": "^5.0.2"
   },
   "build": {
-    "appId": "com.flowworkspace.app",
-    "productName": "Flow Workspace",
+    "appId": "com.farmflow.app",
+    "productName": "FarmFlow",
     "directories": {
       "output": "release",
       "buildResources": "build"

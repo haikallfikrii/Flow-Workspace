@@ -12,7 +12,7 @@ test.describe('shell', () => {
   })
 
   test('window title is set', async ({ window }) => {
-    await expect(window).toHaveTitle('Flow Workspace')
+    await expect(window).toHaveTitle('FarmFlow')
   })
 })
 

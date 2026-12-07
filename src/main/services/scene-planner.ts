@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Character, FlowAspectRatio, PlanMode, Scene, ScenePlan, VideoDuration } from '@shared/types'
 import { VIDEO_DURATIONS } from '@shared/types'
+import { DEFAULT_PLANNER_BASE_URL } from '@shared/types'
 import { getSecret } from './secrets'
-
-/** Groq exposes an OpenAI-compatible chat completions endpoint. */
-const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions'
 
 const REQUEST_TIMEOUT_MS = 90_000
 
@@ -17,7 +15,7 @@ export class PlannerError extends Error {
 
 export class PlannerKeyMissingError extends PlannerError {
   constructor() {
-    super('Add a Groq API key in Settings before planning scenes.')
+    super('Add a planner API key in Settings before planning scenes.')
     this.name = 'PlannerKeyMissingError'
   }
 }
@@ -29,6 +27,14 @@ export interface PlanRequest {
   targetDurationSeconds: number
   aspectRatio: FlowAspectRatio
   model: string
+  /** OpenAI-compatible API root, e.g. https://api.groq.com/openai/v1 */
+  baseUrl?: string
+}
+
+function chatCompletionsUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '')
+  if (trimmed.endsWith('/chat/completions')) return trimmed
+  return `${trimmed}/chat/completions`
 }
 
 /**
@@ -121,11 +127,8 @@ interface RawPlan {
 }
 
 /**
- * Turns a brief into an ordered shot list via Groq.
- *
- * The model name is caller-supplied and its errors are surfaced verbatim:
- * providers rotate model ids, and a wrong one should read as "Groq says this
- * model does not exist" rather than a generic failure.
+ * Turns a brief into an ordered shot list via any OpenAI-compatible chat API
+ * (Groq by default; OpenRouter / OpenAI / DeepSeek also work).
  */
 export async function planScenes(request: PlanRequest): Promise<ScenePlan> {
   const apiKey = await getSecret('groqApiKey')
@@ -136,6 +139,8 @@ export async function planScenes(request: PlanRequest): Promise<ScenePlan> {
       request.mode === 'story' ? 'Paste the story you want cut into shots.' : 'Describe the video you want.'
     )
   }
+
+  const endpoint = chatCompletionsUrl(request.baseUrl?.trim() || DEFAULT_PLANNER_BASE_URL)
 
   const body = {
     model: request.model,
@@ -153,7 +158,7 @@ export async function planScenes(request: PlanRequest): Promise<ScenePlan> {
 
   let response: Response
   try {
-    response = await fetch(GROQ_ENDPOINT, {
+    response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(body),
@@ -162,8 +167,8 @@ export async function planScenes(request: PlanRequest): Promise<ScenePlan> {
   } catch (error) {
     throw new PlannerError(
       controller.signal.aborted
-        ? 'Groq took too long to answer. Try again, or a smaller runtime.'
-        : `Couldn't reach Groq: ${error instanceof Error ? error.message : String(error)}`
+        ? 'The planner took too long to answer. Try again, or a smaller runtime.'
+        : `Couldn't reach the planner API: ${error instanceof Error ? error.message : String(error)}`
     )
   } finally {
     clearTimeout(timeout)
@@ -178,7 +183,7 @@ export async function planScenes(request: PlanRequest): Promise<ScenePlan> {
   } | null
 
   const content = payload?.choices?.[0]?.message?.content
-  if (!content) throw new PlannerError('Groq returned an empty response.')
+  if (!content) throw new PlannerError('The planner returned an empty response.')
 
   return buildPlan(request, parsePlan(content))
 }
@@ -189,19 +194,19 @@ async function describeHttpFailure(response: Response, model: string): Promise<s
     .then((body: unknown) => (body as { error?: { message?: string } })?.error?.message ?? '')
     .catch(() => '')
 
-  if (response.status === 401) return 'Groq rejected the API key. Check it in Settings.'
-  if (response.status === 429) return `Groq rate-limited the request${detail ? `: ${detail}` : '.'}`
+  if (response.status === 401) return 'The planner rejected the API key. Check it in Settings.'
+  if (response.status === 429) return `The planner rate-limited the request${detail ? `: ${detail}` : '.'}`
   if (response.status === 404 || response.status === 400) {
-    return `Groq rejected the model "${model}"${detail ? `: ${detail}` : '.'} Update the planner model in Settings.`
+    return `The planner rejected the model "${model}"${detail ? `: ${detail}` : '.'} Update the planner model / base URL in Settings.`
   }
-  return `Groq returned ${response.status}${detail ? `: ${detail}` : '.'}`
+  return `The planner returned ${response.status}${detail ? `: ${detail}` : '.'}`
 }
 
 function parsePlan(content: string): RawPlan {
   try {
     return JSON.parse(content) as RawPlan
   } catch {
-    throw new PlannerError('Groq did not return valid JSON. Try again, or switch planner model in Settings.')
+    throw new PlannerError('The planner did not return valid JSON. Try again, or switch model in Settings.')
   }
 }
 

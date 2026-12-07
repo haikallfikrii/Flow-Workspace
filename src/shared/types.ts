@@ -154,6 +154,23 @@ export interface Character {
 
 export type SceneStatus = 'planned' | 'queued' | 'running' | 'completed' | 'failed'
 
+/**
+ * Hard link from a storyboard shot to the exact clip that belongs to it.
+ * Join uses this (generation id + media id + content hash) so files cannot
+ * silently swap places when assembling the final video.
+ */
+export interface ClipBinding {
+  generationId: string
+  /** Durable id derived from the Flow/CDN URL when available. */
+  mediaId?: string
+  /** SHA-256 of the saved file bytes. */
+  contentHash?: string
+  /** Original remote URL, when it was not a transient blob:. */
+  sourceUrl?: string
+  /** Absolute path recorded at bind time. */
+  outputPath?: string
+}
+
 export interface Scene {
   id: string
   title: string
@@ -165,6 +182,11 @@ export interface Scene {
   status: SceneStatus
   /** Set once a generation has rendered this scene. */
   generationId?: string
+  /**
+   * Exact clip identity for this shot. Preferred over `generationId` alone
+   * when joining so a wrong file in the outputs folder cannot sneak in.
+   */
+  clipBinding?: ClipBinding
   /**
    * Approved shots are skipped by "generate remaining", so a good take is
    * never burned by a re-run.
@@ -242,6 +264,9 @@ export const PLAN_TARGET_DURATIONS: readonly number[] = [15, 30, 60, 90, 120] as
 /** Starting point only — the model id is editable, since providers rotate them. */
 export const DEFAULT_PLANNER_MODEL = 'openai/gpt-oss-120b'
 
+/** OpenAI-compatible chat API root used by the scene planner (Groq by default). */
+export const DEFAULT_PLANNER_BASE_URL = 'https://api.groq.com/openai/v1'
+
 /**
  * Defaults we have shipped before and have since moved on from.
  *
@@ -298,6 +323,12 @@ export interface GenerationOutput {
   /** `flow-media://` URL for the poster frame, when the artifact is a video. */
   thumbnailUrl?: string
   kind: 'image' | 'video'
+  /** Original Flow/CDN URL used to download this file (never a blob:). */
+  sourceUrl?: string
+  /** Durable media id extracted from the source URL, or a hash-based fallback. */
+  mediaId?: string
+  /** SHA-256 of the file bytes at download time. */
+  contentHash?: string
 }
 
 export interface Generation extends GenerationParams {
@@ -315,6 +346,10 @@ export interface Generation extends GenerationParams {
   outputPath?: string
   outputUrl?: string
   thumbnailUrl?: string
+  /** Flat copies of the first output's identity — used by join + recover. */
+  sourceUrl?: string
+  mediaId?: string
+  contentHash?: string
   attachments: AttachmentRef[]
   error?: string
   /**
@@ -366,11 +401,18 @@ export interface Settings {
   /** Where the Flow automation starts. Configurable because Google moves it. */
   flowUrl: string
   /**
-   * Groq model used for scene planning. Free text for the same reason Flow's
+   * Model id used for scene planning. Free text for the same reason Flow's
    * model names are: providers rotate them, and a wrong value should be a
    * settings edit rather than a release.
    */
   plannerModel: string
+  /**
+   * OpenAI-compatible chat-completions base, without `/chat/completions`.
+   * Examples: Groq `https://api.groq.com/openai/v1`, OpenRouter
+   * `https://openrouter.ai/api/v1`, OpenAI `https://api.openai.com/v1`,
+   * DeepSeek `https://api.deepseek.com`.
+   */
+  plannerBaseUrl: string
   defaults: GenerationParams
   reduceMotion: boolean
   /** Launch the browser context with a visible window instead of headless. */

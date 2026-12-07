@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Play, Square, X } from 'lucide-react'
+import { Download, Play, Square, X } from 'lucide-react'
 import type { RenderJob, ScenePlan } from '@shared/types'
 import { cn } from '@/lib/cn'
 import { Button } from '@/components/ui/Button'
@@ -26,9 +26,11 @@ export function RenderBar({ plan }: RenderBarProps): ReactNode {
   const updateSettings = useWorkspaceStore((state) => state.updateSettings)
   const queue = useWorkspaceStore((state) => state.queue)
   const renderPlan = useWorkspaceStore((state) => state.renderPlan)
+  const recoverFromFlow = useWorkspaceStore((state) => state.recoverFromFlow)
   const cancelQueue = useWorkspaceStore((state) => state.cancelQueue)
   const cancelJob = useWorkspaceStore((state) => state.cancelJob)
   const clearSettled = useWorkspaceStore((state) => state.clearSettledJobs)
+  const [recovering, setRecovering] = useState(false)
 
   const jobs = queue.jobs.filter((job) => job.planId === plan.id)
   const active = jobs.filter((job) => job.status === 'queued' || job.status === 'running')
@@ -58,6 +60,7 @@ export function RenderBar({ plan }: RenderBarProps): ReactNode {
   }
 
   const remaining = plan.scenes.filter((scene) => !scene.locked && scene.status !== 'completed').length
+  const lockedDone = plan.scenes.filter((scene) => scene.locked && scene.status === 'completed').length
 
   return (
     <div className="rounded-2xl border border-edge-subtle bg-surface-1 p-4">
@@ -67,7 +70,11 @@ export function RenderBar({ plan }: RenderBarProps): ReactNode {
           <p className="mt-0.5 text-2xs text-ink-faint">
             {connected.length === 0
               ? 'No profile has a Google account connected yet.'
-              : `${remaining} shot${remaining === 1 ? '' : 's'} across ${usable.length}/${connected.length} profile${connected.length === 1 ? '' : 's'} · prompts stay stored · auto-switches when credits run out`}
+              : remaining === 0
+                ? lockedDone > 0
+                  ? `All shots done · ${lockedDone} locked — unlock or Clear take (↺) on a shot to re-render it`
+                  : 'All shots done — Clear take (↺) on a shot to re-render only that one'
+                : `${remaining} shot${remaining === 1 ? '' : 's'} across ${usable.length}/${connected.length} profile${connected.length === 1 ? '' : 's'} · prompts stay stored · auto-switches when credits run out`}
             {chosen.length > usable.length && ' · some parked until daily reset'}
             {connected.length < 2 && ' · connect Client 1/2 for failover'}
           </p>
@@ -83,15 +90,32 @@ export function RenderBar({ plan }: RenderBarProps): ReactNode {
             Stop all
           </Button>
         ) : (
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={usable.length === 0 || remaining === 0}
-            iconLeft={<Play className="size-3.5 fill-current" aria-hidden />}
-            onClick={() => void renderPlan(plan.id)}
-          >
-            Render {remaining > 0 ? `${remaining} shot${remaining === 1 ? '' : 's'}` : 'all'}
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={recovering}
+              disabled={usable.length === 0 || recovering}
+              iconLeft={<Download className="size-3.5" aria-hidden />}
+              title="Opens every selected Render-on profile, pulls finished Flow clips (no new credits), then planner AI matches them to shots."
+              onClick={async () => {
+                setRecovering(true)
+                await recoverFromFlow(plan.id)
+                setRecovering(false)
+              }}
+            >
+              Recover from Flow
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={usable.length === 0 || remaining === 0}
+              iconLeft={<Play className="size-3.5 fill-current" aria-hidden />}
+              onClick={() => void renderPlan(plan.id)}
+            >
+              Render {remaining > 0 ? `${remaining} shot${remaining === 1 ? '' : 's'}` : 'all'}
+            </Button>
+          </>
         )}
       </div>
 

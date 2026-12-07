@@ -91,7 +91,13 @@ const api = {
       targetDurationSeconds: number
     }): Promise<Result<ScenePlan>> => invoke(IpcChannels.planCreate, input),
     save: (plan: ScenePlan): Promise<Result<ScenePlan>> => invoke(IpcChannels.planSave, plan),
-    remove: (input: { id: string }): Promise<Result<{ id: string }>> => invoke(IpcChannels.planDelete, input)
+    remove: (input: { id: string }): Promise<Result<{ id: string }>> => invoke(IpcChannels.planDelete, input),
+    recoverFromFlow: (input: {
+      planId: string
+      accountId?: string
+    }): Promise<
+      Result<{ plan: ScenePlan; assigned: number; downloaded: number; usedAi: boolean; message: string }>
+    > => invoke(IpcChannels.planRecoverFromFlow, input)
   },
 
   secrets: {

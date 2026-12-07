@@ -5,6 +5,7 @@ import { IpcChannels } from '@shared/ipc'
 import type {
   Account,
   AttachmentRef,
+  ClipBinding,
   Generation,
   GenerationProgress,
   GenerationRequest,
@@ -19,7 +20,10 @@ import type {
   WorkspaceBootstrap
 } from '@shared/types'
 import { pickAttachment, removeAttachment } from './services/attachments'
+import { assertUniqueClipBindings, resolveSceneClip } from './services/clip-identity'
 import { inspectFlow, type FlowDiagnostics } from './services/flow-provider'
+import { FlowUiError } from './services/flow-provider'
+import { FlowRecoverError, recoverPlanFromFlow } from './services/flow-recover'
 import { planScenes, PlannerError, PlannerKeyMissingError } from './services/scene-planner'
 import { clearSecret, hasSecret, setSecret, type SecretName } from './services/secrets'
 import { type GenerationEngine } from './services/generation-engine'
@@ -283,14 +287,27 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
     const project = store.findProject(plan.projectId)
     if (!project) return fail('That project no longer exists.', 'NOT_FOUND')
 
-    // Storyboard order is the edit order, so the clips are collected by walking
-    // the scenes rather than by reading the folder.
-    const clips = plan.scenes
-      .map((scene) => (scene.generationId ? store.findGeneration(scene.generationId) : undefined))
-      .map((generation) => generation?.outputPath)
-      .filter((path): path is string => Boolean(path))
+    // Storyboard order is the edit order. Each shot resolves through its
+    // clipBinding / generationId + content hash so a swapped file cannot sneak in.
+    const resolved: { path: string; binding: ClipBinding; sceneTitle: string }[] = []
+    try {
+      for (const scene of plan.scenes) {
+        const clip = resolveSceneClip(scene, (id) => store.findGeneration(id))
+        if (clip) resolved.push(clip)
+      }
+      assertUniqueClipBindings(resolved)
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error), 'INVALID_INPUT')
+    }
 
-    if (clips.length === 0) return fail('Render some shots before joining them.', 'INVALID_INPUT')
+    const clips = resolved.map((item) => item.path)
+
+    if (clips.length === 0) {
+      return fail(
+        'No real rendered shots to join yet. Render or Recover from Flow first (tiny UI downloads are ignored).',
+        'INVALID_INPUT'
+      )
+    }
 
     const outputPath = join(paths.outputsFor(project.id), `${slugify(project.name) || 'video'}-final.mp4`)
 
@@ -334,7 +351,8 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
           brief: input.brief,
           targetDurationSeconds: input.targetDurationSeconds,
           aspectRatio: store.settings.defaults.aspectRatio,
-          model: store.settings.plannerModel
+          model: store.settings.plannerModel,
+          baseUrl: store.settings.plannerBaseUrl
         })
         return ok(await store.savePlan(plan))
       } catch (error) {
@@ -354,6 +372,31 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
     const removed = await store.deletePlan(input.id)
     return removed ? ok({ id: input.id }) : fail('That plan no longer exists.', 'NOT_FOUND')
   })
+
+  handle<[{ planId: string; accountId?: string }], { plan: ScenePlan; assigned: number; downloaded: number; usedAi: boolean; message: string }>(
+    IpcChannels.planRecoverFromFlow,
+    async (input) => {
+      try {
+        const result = await recoverPlanFromFlow({
+          store,
+          profiles,
+          planId: input.planId,
+          accountId: input.accountId
+        })
+        broadcast(IpcChannels.eventPlanUpdated, result.plan)
+        for (const scene of result.plan.scenes) {
+          if (!scene.generationId) continue
+          const generation = store.findGeneration(scene.generationId)
+          if (generation) broadcast(IpcChannels.eventGenerationSettled, generation)
+        }
+        return ok(result)
+      } catch (error) {
+        if (error instanceof FlowRecoverError) return fail(error.message, 'UNKNOWN')
+        if (error instanceof FlowUiError) return fail(error.message, 'UNKNOWN')
+        throw error
+      }
+    }
+  )
 
   // --------------------------------------------------------------- api tokens
 

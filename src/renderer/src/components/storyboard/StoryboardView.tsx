@@ -88,6 +88,16 @@ export function StoryboardView({ projectId }: StoryboardViewProps): ReactNode {
     update({ scenes: [...plan.scenes, scene] })
   }
 
+  /** Unbinds the clip so Render queues only this shot again. */
+  const clearTake = (sceneId: string): void => {
+    patchScene(sceneId, {
+      status: 'planned',
+      locked: false,
+      generationId: undefined,
+      clipBinding: undefined
+    })
+  }
+
   if (!hasKey) {
     return (
       <EmptyState
@@ -190,6 +200,7 @@ export function StoryboardView({ projectId }: StoryboardViewProps): ReactNode {
                   onChange={(patch) => patchScene(scene.id, patch)}
                   onMove={(direction) => moveScene(scene.id, direction)}
                   onDelete={() => update({ scenes: plan.scenes.filter((item) => item.id !== scene.id) })}
+                  onClearTake={() => clearTake(scene.id)}
                 />
               ))}
             </AnimatePresence>

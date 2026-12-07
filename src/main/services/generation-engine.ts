@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { identityForOutput } from './clip-identity'
 import type { Page } from 'playwright-core'
 import type {
   Account,
@@ -176,6 +177,9 @@ export class GenerationEngine extends EventEmitter {
         generation.outputPath = first.path
         generation.outputUrl = first.url
         generation.thumbnailUrl = first.thumbnailUrl ?? (first.kind === 'image' ? first.url : undefined)
+        generation.sourceUrl = first.sourceUrl
+        generation.mediaId = first.mediaId
+        generation.contentHash = first.contentHash
       }
 
       generation.status = 'completed'
@@ -263,22 +267,36 @@ export class GenerationEngine extends EventEmitter {
 
           report(`Capturing ${params.durationSeconds}s of motion${suffix}`, progressBase + 0.1)
           const clip = await page.evaluate((input) => window.flowRenderClip(input), config)
+          const clipBuffer = Buffer.from(clip, 'base64')
           const clipPath = join(outputDirectory, `${generation.id}${suffix}.webm`)
-          await writeFile(clipPath, Buffer.from(clip, 'base64'))
+          await writeFile(clipPath, clipBuffer)
 
-          outputs.push({
-            path: clipPath,
-            url: toMediaUrl('outputs', clipPath),
-            thumbnailUrl: toMediaUrl('outputs', posterPath),
-            kind: 'video'
-          })
+          outputs.push(
+            identityForOutput({
+              path: clipPath,
+              url: toMediaUrl('outputs', clipPath),
+              thumbnailUrl: toMediaUrl('outputs', posterPath),
+              kind: 'video',
+              buffer: clipBuffer,
+              sourceUrl: `local-preview://${generation.id}${suffix}`
+            })
+          )
         } else {
           report(`Composing the frame${suffix}`, progressBase)
           const still = await page.evaluate((input) => window.flowRenderStill(input), config)
+          const stillBuffer = Buffer.from(still, 'base64')
           const stillPath = join(outputDirectory, `${generation.id}${suffix}.png`)
-          await writeFile(stillPath, Buffer.from(still, 'base64'))
+          await writeFile(stillPath, stillBuffer)
 
-          outputs.push({ path: stillPath, url: toMediaUrl('outputs', stillPath), kind: 'image' })
+          outputs.push(
+            identityForOutput({
+              path: stillPath,
+              url: toMediaUrl('outputs', stillPath),
+              kind: 'image',
+              buffer: stillBuffer,
+              sourceUrl: `local-preview://${generation.id}${suffix}`
+            })
+          )
         }
 
         throwIfCancelled()

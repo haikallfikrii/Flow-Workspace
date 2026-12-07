@@ -16,6 +16,7 @@ import {
   ACCOUNT_TONES,
   DEFAULT_FLOW_MODELS,
   DEFAULT_PARAMS,
+  DEFAULT_PLANNER_BASE_URL,
   DEFAULT_PLANNER_MODEL,
   SUPERSEDED_PLANNER_MODELS
 } from '@shared/types'
@@ -48,6 +49,7 @@ function defaultSettings(): Settings {
     flowModels: [...DEFAULT_FLOW_MODELS],
     flowUrl: FLOW_URL,
     plannerModel: DEFAULT_PLANNER_MODEL,
+    plannerBaseUrl: DEFAULT_PLANNER_BASE_URL,
     defaults: { ...DEFAULT_PARAMS },
     reduceMotion: false,
     showBrowserWindow: false,

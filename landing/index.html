@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FarmFlow — Desktop studio for Flow video</title>
+    <meta
+      name="description"
+      content="FarmFlow turns briefs into storyboarded videos with multi-account Google Flow rendering. Download for Windows, macOS, and Linux."
+    />
+    <meta property="og:title" content="FarmFlow" />
+    <meta
+      property="og:description"
+      content="Plan shots. Render across accounts. Join into one film. Download FarmFlow for Windows, Mac, and Linux."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Sora:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="noise" aria-hidden="true"></div>
+    <div class="orb orb-a" data-parallax="0.08" aria-hidden="true"></div>
+    <div class="orb orb-b" data-parallax="0.14" aria-hidden="true"></div>
+    <div class="orb orb-c" data-parallax="0.05" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="FarmFlow home">
+        <img src="./assets/mark.svg" alt="" width="36" height="36" />
+        <span>FarmFlow</span>
+      </a>
+      <nav class="nav">
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+      </nav>
+      <a class="btn btn-ghost header-cta" href="#download">Get the app</a>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow reveal">Desktop studio for Google Flow</p>
+          <h1 class="reveal delay-1">
+            <span class="brand-lockup">FarmFlow</span>
+          </h1>
+          <p class="lede reveal delay-2">
+            Turn a brief into a shot list, render across accounts when credits run out, and join everything into one film —
+            without babysitting the browser.
+          </p>
+          <div class="hero-actions reveal delay-3">
+            <a class="btn btn-primary magnet" href="#download">Download FarmFlow</a>
+            <a class="btn btn-ghost magnet" href="#features">See how it works</a>
+          </div>
+          <p class="platform-hint reveal delay-4">Windows · macOS · Linux</p>
+        </div>
+
+        <div class="hero-stage reveal delay-2" aria-hidden="true">
+          <div class="stage-frame" data-tilt>
+            <div class="stage-chrome">
+              <span></span><span></span><span></span>
+              <strong>FarmFlow</strong>
+            </div>
+            <div class="stage-body">
+              <div class="stage-rail">
+                <i></i><i></i><i class="active"></i><i></i>
+              </div>
+              <div class="stage-board">
+                <article>
+                  <b>01</b>
+                  <p>Morning classroom · 8s</p>
+                  <div class="bar"><span style="--w:72%"></span></div>
+                </article>
+                <article>
+                  <b>02</b>
+                  <p>Rafi feels sad · 8s</p>
+                  <div class="bar"><span style="--w:100%"></span></div>
+                </article>
+                <article class="live">
+                  <b>03</b>
+                  <p>Nina arrives · rendering</p>
+                  <div class="bar pulse"><span style="--w:48%"></span></div>
+                </article>
+                <article>
+                  <b>04</b>
+                  <p>Reading together · queued</p>
+                  <div class="bar"><span style="--w:12%"></span></div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="features">
+        <div class="section-head reveal">
+          <h2>One board. Many accounts. One finished video.</h2>
+          <p>Built for people who ship short films from prompts — not browser tabs.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature reveal">
+            <h3>Storyboard planning</h3>
+            <p>Paste a brief, get editable shots with durations, cast tags, and locks before a single credit is spent.</p>
+          </article>
+          <article class="feature reveal delay-1">
+            <h3>Credit-aware failover</h3>
+            <p>When one Google profile hits its Flow limit, FarmFlow parks it and continues the same prompt on another.</p>
+          </article>
+          <article class="feature reveal delay-2">
+            <h3>Bound clips, clean join</h3>
+            <p>Every shot keeps a media id and content hash so Join refuses swapped or duplicated files.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="download" class="download">
+        <div class="download-panel reveal">
+          <p class="eyebrow">Get FarmFlow</p>
+          <h2>Download for your machine</h2>
+          <p class="lede narrow">
+            Pick your platform. Links point at the latest GitHub release — replace the URLs after you publish installers.
+          </p>
+
+          <div class="os-grid">
+            <a
+              class="os-card magnet"
+              data-os="windows"
+              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
+              rel="noopener"
+            >
+              <div class="os-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28"><path fill="currentColor" d="M3 5.5 10.5 4.4v6.7H3Zm0 13 7.5 1.1v-6.8H3Zm8.3 1.2L21 21V13.2h-9.7Zm0-14.4V11H21V3Z"/></svg>
+              </div>
+              <div>
+                <strong>Windows</strong>
+                <span>NSIS installer · .exe</span>
+              </div>
+            </a>
+
+            <a
+              class="os-card magnet"
+              data-os="mac"
+              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
+              rel="noopener"
+            >
+              <div class="os-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28"><path fill="currentColor" d="M16.2 13.3c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.9-3.5.9s-1.8-.8-3-.8c-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.3 3 2.3s1.7-.8 3.2-.8 1.9.8 3.2.8 2.1-1.1 2.9-2.2c.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.5-1-2.5-3.8ZM14.4 5.4c.7-.9 1.2-2.1 1.1-3.4-1 .1-2.3.7-3 1.6-.7.8-1.3 2.1-1.1 3.3 1.2.1 2.3-.6 3-1.5Z"/></svg>
+              </div>
+              <div>
+                <strong>macOS</strong>
+                <span>Apple Silicon &amp; Intel · .dmg</span>
+              </div>
+            </a>
+
+            <a
+              class="os-card magnet"
+              data-os="linux"
+              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
+              rel="noopener"
+            >
+              <div class="os-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28"><path fill="currentColor" d="M12.1 2c-.7 0-2.3.3-2.3 2.5 0 1.5.5 2.7.8 3.5-.9.4-3.1 1.5-3.1 4.4 0 2.9 1.8 4.4 3.5 5.1-.1.4-.3 1.2-.3 1.6 0 .9.5 1.4 1.2 1.4.6 0 1-.3 1.3-.3s.7.3 1.3.3c.7 0 1.2-.5 1.2-1.4 0-.5-.2-1.3-.3-1.7 1.7-.8 3.4-2.3 3.4-5.2 0-2.8-2.1-4-3.1-4.3.3-.9.8-2.1.8-3.5C16 2.3 14.4 2 13.7 2h-1.6Zm-2.6 14.2c-.6-.2-1.6-1-1.6-2.6 0-1.7 1.1-2.4 1.8-2.7.5 1.5 1.4 2.6 2.4 3.2-.8.4-1.7.9-2.6 2.1Zm5.4 0c-.9-1.1-1.8-1.6-2.5-2 .9-.6 1.9-1.7 2.4-3.3.7.3 1.8 1.1 1.8 2.8 0 1.6-1.1 2.4-1.7 2.5Z"/></svg>
+              </div>
+              <div>
+                <strong>Linux</strong>
+                <span>AppImage · x64</span>
+              </div>
+            </a>
+          </div>
+
+          <p class="detected reveal" id="detected" hidden></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="brand faint">
+        <img src="./assets/mark.svg" alt="" width="28" height="28" />
+        <span>FarmFlow</span>
+      </div>
+      <p>Plan · render · join. Built for storyboarded Flow videos.</p>
+    </footer>
+
+    <script src="./main.js"></script>
+  </body>
+</html>

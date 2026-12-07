@@ -15,6 +15,7 @@ import { basename } from 'node:path'
 import { FlowCreditsExhaustedError, isCreditsExhaustedMessage } from './flow-provider'
 import type { GenerationEngine } from './generation-engine'
 import { mimeTypeFor } from './attachments'
+import { bindingFromGeneration } from './clip-identity'
 import { fromMediaUrl } from './media-url'
 import { buildScenePrompt, resolveConsistencyLock } from './scene-prompt'
 import type { WorkspaceStore } from './store'
@@ -139,17 +140,20 @@ export class RenderQueue extends EventEmitter {
   }
 
   /**
-   * Profiles that can take work right now: signed in, not already busy, and
-   * not parked for running out of credits.
+   * Profiles allowed to take this work: signed in, selected for render, and
+   * not parked for running out of credits. Busy is optional — failover must
+   * still requeue when the only alternate is mid-shot, or the job is failed
+   * forever instead of waiting its turn.
    */
-  private availableAccounts(exclude: string[]): Account[] {
+  private eligibleAccounts(exclude: string[], options?: { ignoreBusy?: boolean }): Account[] {
     const now = Date.now()
     // Read fresh each time, so changing the selection mid-run takes effect on
     // the next shot rather than only on the next render.
     const allowed = this.deps.store.settings.renderAccountIds
+    const ignoreBusy = options?.ignoreBusy === true
 
     return this.deps.store.accounts.filter((account) => {
-      if (this.busy.has(account.id)) return false
+      if (!ignoreBusy && this.busy.has(account.id)) return false
       if (exclude.includes(account.id)) return false
       if (!account.identity) return false
       if (allowed.length > 0 && !allowed.includes(account.id)) return false
@@ -159,10 +163,22 @@ export class RenderQueue extends EventEmitter {
     })
   }
 
+  /** Profiles that can start a job immediately. */
+  private availableAccounts(exclude: string[]): Account[] {
+    return this.eligibleAccounts(exclude, { ignoreBusy: false })
+  }
+
   /**
    * Hands queued work to free profiles until neither is left. Re-entrant calls
    * are collapsed, and it re-runs after each job settles so a freed profile
    * immediately picks up the next shot.
+   *
+   * Jobs that cannot start yet (every alternate busy) are skipped so a later
+   * queued shot can still use a free profile — instead of stalling the whole
+   * drain on the first blocked job.
+   *
+   * Jobs with no remaining eligible profile at all (everyone tried / parked /
+   * disconnected) are failed immediately so the queue never sits forever.
    */
   private async drain(): Promise<void> {
     if (this.draining) return
@@ -170,24 +186,60 @@ export class RenderQueue extends EventEmitter {
 
     try {
       for (;;) {
-        const job = this.jobs.find((item) => item.status === 'queued')
-        if (!job) break
+        const queued = this.jobs.filter((item) => item.status === 'queued')
+        if (queued.length === 0) break
 
-        const [account] = this.availableAccounts(job.triedAccountIds)
-        if (!account) break
+        let started = false
+        for (const job of queued) {
+          // Re-check — a previous iteration in this pass may have claimed it.
+          if (this.jobs.find((item) => item.id === job.id)?.status !== 'queued') continue
 
-        this.busy.add(account.id)
-        this.patch(job.id, { status: 'running', accountId: account.id, attempts: job.attempts + 1 })
+          const [account] = this.availableAccounts(job.triedAccountIds)
+          if (!account) {
+            // Waiting on a busy alternate is fine. Waiting forever with nobody
+            // left (all exhausted / signed out / unselected) is a stuck loop.
+            if (this.eligibleAccounts(job.triedAccountIds, { ignoreBusy: true }).length === 0) {
+              await this.failOrphanedJob(job.id)
+            }
+            continue
+          }
 
-        void this.runJob(job.id, account).finally(() => {
-          this.busy.delete(account.id)
-          void this.drain()
-        })
+          this.busy.add(account.id)
+          this.patch(job.id, { status: 'running', accountId: account.id, attempts: job.attempts + 1 })
+          started = true
+
+          void this.runJob(job.id, account).finally(() => {
+            this.busy.delete(account.id)
+            void this.drain()
+          })
+        }
+
+        if (!started) break
       }
     } finally {
       this.draining = false
       this.updateRunning()
     }
+  }
+
+  /** Marks a waiting shot failed once every usable profile is gone. */
+  private async failOrphanedJob(jobId: string): Promise<void> {
+    const job = this.jobs.find((item) => item.id === jobId)
+    if (!job || job.status !== 'queued') return
+
+    const message =
+      job.triedAccountIds.length > 0
+        ? 'No other connected profile has credits left — connect another Google account in Settings, then press Render again (prompts are kept).'
+        : 'No connected profile is available to render — connect a Google account in Settings, then press Render again.'
+
+    const plan = this.deps.store.findPlan(job.planId)
+    if (plan) await this.setSceneStatus(plan.id, job.sceneId, { status: 'failed' })
+
+    this.patch(jobId, {
+      status: 'failed',
+      error: message,
+      stage: 'Stopped — no usable profile left'
+    })
   }
 
   private updateRunning(): void {
@@ -261,7 +313,13 @@ export class RenderQueue extends EventEmitter {
     this.emit('generation', generation)
 
     if (generation.status === 'completed') {
-      await this.setSceneStatus(plan.id, scene.id, { status: 'completed', generationId: generation.id })
+      // Stamp the exact clip identity onto the scene so Join cannot pick up a
+      // different file that happens to sit in the outputs folder.
+      await this.setSceneStatus(plan.id, scene.id, {
+        status: 'completed',
+        generationId: generation.id,
+        clipBinding: bindingFromGeneration(generation)
+      })
       this.patch(jobId, { status: 'completed', generationId: generation.id, stage: 'Done' })
       return
     }
@@ -301,12 +359,19 @@ export class RenderQueue extends EventEmitter {
     }
 
     const tried = [...new Set([...job.triedAccountIds, account.id])]
-    const somewhereElse = movable && this.availableAccounts(tried).length > 0
+    // Ignore busy: if Client 1 is mid-render, still park Personal and wait —
+    // do not mark the shot failed just because nobody is free this second.
+    const alternateExists = movable && this.eligibleAccounts(tried, { ignoreBusy: true }).length > 0
+    const alternateFree = movable && this.availableAccounts(tried).length > 0
 
-    if (somewhereElse) {
+    if (alternateExists) {
       const handoff = exhausted
-        ? `${account.name} is out of credits — continuing on another profile with the same prompt.`
-        : `${account.name} signed out — continuing on another profile with the same prompt.`
+        ? alternateFree
+          ? `${account.name} is out of credits — continuing on another profile with the same prompt.`
+          : `${account.name} is out of credits — waiting for another profile to free up (same prompt kept).`
+        : alternateFree
+          ? `${account.name} signed out — continuing on another profile with the same prompt.`
+          : `${account.name} signed out — waiting for another profile to free up (same prompt kept).`
 
       this.patch(jobId, {
         status: 'queued',

@@ -88,9 +88,20 @@ export function SettingsView(): ReactNode {
 
         <Section
           title="Scene planner"
-          description="Groq splits a brief into individual shots. Planning costs no Flow credits — only rendering does."
+          description="Turns a brief into a shot list. Planning costs no Flow credits — only rendering does."
         >
           <PlannerKeyEditor />
+
+          <Field label="Planner base URL">
+            <TextField
+              value={settings.plannerBaseUrl}
+              aria-label="Planner base URL"
+              spellCheck={false}
+              containerClassName="w-full max-w-xl"
+              placeholder="https://api.groq.com/openai/v1"
+              onChange={(event) => void updateSettings({ plannerBaseUrl: event.target.value })}
+            />
+          </Field>
 
           <Field label="Planner model">
             <TextField
@@ -177,7 +188,7 @@ export function SettingsView(): ReactNode {
           />
         </Section>
 
-        <Section title="Appearance" description="Flow Workspace is dark-only by design.">
+        <Section title="Appearance" description="FarmFlow is dark-only by design.">
           <ToggleRow
             icon={<Gauge className="size-4" />}
             title="Reduce motion"
@@ -324,24 +335,20 @@ function PlannerKeyEditor(): ReactNode {
   return (
     <div className="rounded-2xl border border-edge-subtle bg-surface-1 px-4 py-3.5">
       <p className="flex items-center gap-2 text-sm text-ink">
-        Groq API key
+        Planner API key
         {hasKey && (
           <span className="rounded-md bg-success-soft px-1.5 py-0.5 text-2xs font-medium text-success">Saved</span>
         )}
-      </p>
-      <p className="mt-1 text-xs leading-relaxed text-ink-faint">
-        Stored encrypted by your OS keychain, never in the workspace file.{' '}
-        <code className="text-ink-ghost">GROQ_API_KEY</code> in the environment takes precedence if set.
       </p>
 
       <div className="mt-3 flex items-center gap-2">
         <TextField
           type="password"
           value={value}
-          aria-label="Groq API key"
+          aria-label="Planner API key"
           spellCheck={false}
           autoComplete="off"
-          placeholder={hasKey ? 'Replace the saved key' : 'gsk_…'}
+          placeholder={hasKey ? 'Replace the saved key' : 'sk-… / gsk_… / or-…'}
           containerClassName="flex-1"
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {

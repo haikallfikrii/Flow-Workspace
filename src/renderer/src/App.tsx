@@ -79,7 +79,7 @@ function BootError({ message, onRetry }: { message: string | null; onRetry: () =
         <div className="mx-auto mb-5 flex size-12 items-center justify-center rounded-2xl border border-danger/25 bg-danger-soft text-danger">
           <AlertTriangle className="size-5" aria-hidden />
         </div>
-        <h1 className="text-base font-medium text-ink">Flow Workspace couldn’t start</h1>
+        <h1 className="text-base font-medium text-ink">FarmFlow couldn’t start</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-faint">
           {message ?? 'The workspace file could not be read.'}
         </p>

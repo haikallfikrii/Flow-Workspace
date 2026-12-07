@@ -21,6 +21,7 @@ export const IpcChannels = {
   planCreate: 'plan:create',
   planSave: 'plan:save',
   planDelete: 'plan:delete',
+  planRecoverFromFlow: 'plan:recover-from-flow',
 
   secretSet: 'secret:set',
   secretClear: 'secret:clear',

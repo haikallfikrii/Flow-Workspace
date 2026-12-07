@@ -6,6 +6,7 @@ import { findFlowAspect, type Generation } from '@shared/types'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
+import { MediaVideo } from '@/components/ui/MediaVideo'
 
 interface GenerationViewerProps {
   generation: Generation | null
@@ -89,14 +90,13 @@ export function GenerationViewer({ generation, onClose, onDownload, onReveal }: 
             className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-6 pb-4"
           >
             {generation.mode === 'video' ? (
-              <video
-                key={generation.outputUrl}
+              <MediaVideo
                 src={generation.outputUrl}
                 poster={generation.thumbnailUrl}
-                controls
                 autoPlay
                 loop
                 className="max-h-full max-w-full rounded-2xl shadow-pop"
+                frameClassName="max-h-full max-w-full rounded-2xl"
               />
             ) : (
               <img

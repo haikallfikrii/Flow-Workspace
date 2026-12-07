@@ -21,7 +21,8 @@ export function TitleBar(): ReactNode {
       )}
     >
       <div className="flex items-center gap-2 text-2xs font-medium tracking-wide text-ink-ghost">
-        <span>Flow Workspace</span>
+        <img src={new URL('../../assets/logo.jpg', import.meta.url).href} alt="" className="size-4 rounded-[5px] object-cover" />
+        <span>FarmFlow</span>
       </div>
 
       <div className="no-drag flex items-center gap-1.5">

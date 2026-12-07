@@ -72,10 +72,16 @@ export async function stitchClips({ clips, outputPath }: StitchRequest): Promise
   await writeFile(listPath, clips.map((clip) => `file '${clip.replace(/'/g, "'\\''")}'`).join('\n'), 'utf-8')
 
   try {
-    await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outputPath], {
-      timeout: 10 * 60_000,
-      maxBuffer: 1024 * 1024 * 16
-    })
+    // +faststart moves the moov atom to the front so the storyboard player
+    // can seek without downloading the whole file first.
+    await run(
+      'ffmpeg',
+      ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', '-movflags', '+faststart', outputPath],
+      {
+        timeout: 10 * 60_000,
+        maxBuffer: 1024 * 1024 * 16
+      }
+    )
     return outputPath
   } catch (copyError) {
     try {

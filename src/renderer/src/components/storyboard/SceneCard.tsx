@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowDown, ArrowUp, Lock, LockOpen, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Lock, LockOpen, RotateCcw, Trash2 } from 'lucide-react'
 import { VIDEO_DURATIONS, type Character, type Scene, type VideoDuration } from '@shared/types'
 import { cn } from '@/lib/cn'
 import { IconButton } from '@/components/ui/IconButton'
@@ -14,6 +14,8 @@ interface SceneCardProps {
   onChange: (patch: Partial<Scene>) => void
   onMove: (direction: -1 | 1) => void
   onDelete: () => void
+  /** Drops the bound clip so Render will pick this shot up again. */
+  onClearTake?: () => void
 }
 
 /**
@@ -21,9 +23,19 @@ interface SceneCardProps {
  * starting point, and the operator is expected to rewrite it before spending
  * credits on a render.
  */
-export function SceneCard({ scene, index, total, characters, onChange, onMove, onDelete }: SceneCardProps): ReactNode {
+export function SceneCard({
+  scene,
+  index,
+  total,
+  characters,
+  onChange,
+  onMove,
+  onDelete,
+  onClearTake
+}: SceneCardProps): ReactNode {
   const [prompt, setPrompt] = useState(scene.prompt)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const hasTake = Boolean(scene.generationId || scene.clipBinding || scene.status === 'completed')
 
   // Adopt planner rewrites, but never stomp on what is being typed.
   useEffect(() => {
@@ -67,6 +79,14 @@ export function SceneCard({ scene, index, total, characters, onChange, onMove, o
             active={scene.locked}
             onClick={() => onChange({ locked: !scene.locked })}
           />
+          {hasTake && onClearTake && (
+            <IconButton
+              icon={<RotateCcw className="size-3.5" />}
+              label="Clear this take so Render will re-do only this shot"
+              size="sm"
+              onClick={onClearTake}
+            />
+          )}
           <IconButton
             icon={<ArrowUp className="size-3.5" />}
             label="Move earlier"

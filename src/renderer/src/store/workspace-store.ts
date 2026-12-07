@@ -70,6 +70,7 @@ interface WorkspaceState {
 
   createPlan: (projectId: string, mode: PlanMode, brief: string, targetDurationSeconds: number) => Promise<boolean>
   renderPlan: (planId: string) => Promise<void>
+  recoverFromFlow: (planId: string, accountId?: string) => Promise<boolean>
   cancelQueue: () => Promise<void>
   cancelJob: (id: string) => Promise<void>
   clearSettledJobs: () => Promise<void>
@@ -155,7 +156,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set({
         status: 'error',
         bootError:
-          'Flow Workspace runs in its own desktop window. This page is the renderer on its own, without the desktop bridge that reads projects and drives browser profiles — start the app with `npm run dev`.'
+          'FarmFlow runs in its own desktop window. This page is the renderer on its own, without the desktop bridge that reads projects and drives browser profiles — start the app with `npm run dev`.'
       })
       return
     }
@@ -259,6 +260,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return
     }
     set({ queue: result.data })
+  },
+
+  recoverFromFlow: async (planId, accountId) => {
+    const result = await window.flow.plans.recoverFromFlow({
+      planId,
+      ...(accountId ? { accountId } : {})
+    })
+    if (!result.ok) {
+      toast.error('Could not recover from Flow', result.error)
+      return false
+    }
+
+    set((state) => ({
+      plans: state.plans.map((plan) => (plan.id === result.data.plan.id ? result.data.plan : plan))
+    }))
+    toast.success(result.data.usedAi ? 'Recovered with AI match' : 'Recovered from Flow', result.data.message)
+    return true
   },
 
   cancelQueue: async () => {

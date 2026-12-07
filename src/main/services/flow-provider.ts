@@ -1,7 +1,8 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import type { GenerationOutput, GenerationParams } from '@shared/types'
+import { identityForOutput } from './clip-identity'
 import { hasGoogleSession } from './google-session'
 import { toMediaUrl } from './media-url'
 
@@ -46,6 +47,9 @@ const GENERATION_TIMEOUT_MS = 12 * 60_000
 const POLL_MS = 6000
 /** How often to reload while waiting, so finished media appears in the DOM. */
 const REFRESH_INTERVAL_MS = 45_000
+/** Real Flow clips are megabytes; UI icons we used to grab were ~2 KB PNGs. */
+const MIN_VIDEO_BYTES = 80_000
+const MIN_IMAGE_BYTES = 8_000
 
 export class FlowUiError extends Error {
   readonly diagnostics: string[]
@@ -189,27 +193,41 @@ export async function runFlowGeneration(options: FlowRunOptions): Promise<FlowRu
       throwIfCancelled()
     }
 
-    report('Writing the prompt', 0.34)
-    await submitPrompt(page, prompt, params)
-    throwIfCancelled()
+    // Snapshot media already on the page (UI loops, earlier shots, icons) so we
+    // never treat them as *this* run's result.
+    const baselineMedia = new Set(await collectMediaCandidates(page, params.mode))
+    const networkVideos = watchNetworkVideos(page, baselineMedia)
 
-    // Checked right after submitting: when an account is dry Flow says so
-    // straight away, and there is nothing to wait for.
-    await assertHasCredits(page)
+    try {
+      report('Writing the prompt', 0.34)
+      await submitPrompt(page, prompt, params)
+      throwIfCancelled()
 
-    report('Flow is generating', 0.42)
-    const mediaUrls = await waitForResults(page, params, { throwIfCancelled, report })
+      // Checked right after submitting: when an account is dry Flow says so
+      // straight away, and there is nothing to wait for.
+      await assertHasCredits(page)
 
-    report('Downloading results', 0.88)
-    const outputs = await downloadResults({
-      page,
-      mediaUrls,
-      outputDirectory,
-      params,
-      basename: outputBasename ?? generationId
-    })
+      report('Flow is generating', 0.42)
+      const mediaUrls = await waitForResults(page, params, {
+        throwIfCancelled,
+        report,
+        excludeUrls: baselineMedia,
+        networkVideos
+      })
 
-    return { outputs, projectUrl: page.url() }
+      report('Downloading results', 0.88)
+      const outputs = await downloadResults({
+        page,
+        mediaUrls,
+        outputDirectory,
+        params,
+        basename: outputBasename ?? generationId
+      })
+
+      return { outputs, projectUrl: page.url() }
+    } finally {
+      networkVideos.dispose()
+    }
   } finally {
     await page.close().catch(() => undefined)
   }
@@ -220,7 +238,7 @@ function clickable(page: Page, text: RegExp) {
   return page.locator('button, [role="button"], a, [role="menuitem"], [role="radio"]').filter({ hasText: text })
 }
 
-async function openFlowApp(page: Page, context: BrowserContext, entryUrl: string): Promise<void> {
+export async function openFlowApp(page: Page, context: BrowserContext, entryUrl: string): Promise<void> {
   await page.goto(entryUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(6000)
 
@@ -259,7 +277,7 @@ async function isLandingPage(page: Page): Promise<boolean> {
  * button disabled until the copy has been scrolled to the end, so every
  * scrollable container is driven to the bottom before each attempt.
  */
-async function dismissConsent(page: Page): Promise<void> {
+export async function dismissConsent(page: Page): Promise<void> {
   for (let round = 0; round < 8; round += 1) {
     await page
       .evaluate(() => {
@@ -295,7 +313,7 @@ async function dismissConsent(page: Page): Promise<void> {
  * project is gone or the prompt box never appears, so the caller can fall back
  * to the full entrance instead of failing the run.
  */
-async function openExistingProject(page: Page, projectUrl: string): Promise<boolean> {
+export async function openExistingProject(page: Page, projectUrl: string): Promise<boolean> {
   try {
     await page.goto(projectUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 })
     await page.waitForTimeout(7000)
@@ -314,7 +332,7 @@ async function openExistingProject(page: Page, projectUrl: string): Promise<bool
  * a new one. Flow's empty home often shows "Try it now!" instead of
  * "New project", so both (and a few localised variants) are tried.
  */
-async function ensureProject(page: Page): Promise<void> {
+export async function ensureProject(page: Page): Promise<void> {
   if (page.url().includes('/project/')) return
 
   // Prefer an existing project card/link before creating another one.
@@ -462,21 +480,39 @@ function composeInstruction(prompt: string, params: GenerationParams): string {
   return `${shape}: ${prompt}`
 }
 
+async function dismissBlockingOverlays(page: Page): Promise<void> {
+  // Flow sometimes leaves a CDK backdrop up after a dialog; clicks then hang.
+  const backdrop = page.locator('.cdk-overlay-backdrop.cdk-overlay-backdrop-showing').first()
+  if (await backdrop.isVisible({ timeout: 500 }).catch(() => false)) {
+    await page.keyboard.press('Escape').catch(() => undefined)
+    await page.waitForTimeout(500)
+    await backdrop.click({ timeout: 2000, force: true }).catch(() => undefined)
+    await page.waitForTimeout(500)
+  }
+}
+
 async function submitPrompt(page: Page, prompt: string, params: GenerationParams): Promise<void> {
+  await dismissBlockingOverlays(page)
+
   const box = page
-    .getByPlaceholder(/what do you want to create/i)
-    .or(page.locator('textarea, [contenteditable="true"]'))
+    .getByPlaceholder(/what do you want to create|apa yang ingin anda buat/i)
+    .or(page.locator('[contenteditable="true"][role="textbox"], textarea, [contenteditable="true"]'))
     .first()
 
   if (!(await box.isVisible({ timeout: 10_000 }).catch(() => false))) {
     throw new FlowUiError("Couldn't find Flow's prompt box.", await visibleControlLabels(page))
   }
 
-  await box.click({ timeout: 8000 })
+  await box.click({ timeout: 8000, force: true }).catch(async () => {
+    await dismissBlockingOverlays(page)
+    await box.click({ timeout: 8000, force: true })
+  })
   await page.keyboard.type(composeInstruction(prompt, params), { delay: 8 })
   await page.waitForTimeout(1200)
 
-  const send = page.getByRole('button', { name: /arrow_forward|^create$/i }).last()
+  const send = page
+    .getByRole('button', { name: /arrow_forward|^create$|kirim|send/i })
+    .last()
   if (await send.isVisible({ timeout: 4000 }).catch(() => false)) {
     await send.click({ timeout: 8000 }).catch(() => undefined)
     return
@@ -512,37 +548,32 @@ async function assertHasCredits(page: Page): Promise<void> {
 /**
  * Waits for a clip that can actually be downloaded.
  *
- * Two traps here, both found the hard way:
- *
- * - The `<video>` element carries its final `src` the moment the job is
- *   queued, long before any bytes exist, so a source alone means nothing.
- * - `readyState` is useless as a readiness signal. A video that is off-screen
- *   or marked `preload="none"` never loads metadata, so it sits at 0 forever
- *   even after Flow has finished rendering — the run then times out on a clip
- *   that has been sitting ready on Google's servers for minutes.
- *
- * So readiness is tested directly: ask the server for the first couple of
- * kilobytes and see whether bytes come back. The page is also reloaded
- * periodically, because Flow's SPA does not reliably surface newly finished
- * media into a tab that has been sitting open.
+ * Flow's DOM has moved around: finished clips often land as `blob:` video
+ * sources, or as network URLs that only show up in `currentSrc` / performance
+ * entries — not as a plain `video[src]="https://..."`. Reloading the page
+ * every 45s also used to wipe a finished result and restart the wait loop.
  */
 async function waitForResults(
   page: Page,
   params: GenerationParams,
-  hooks: { throwIfCancelled: () => void; report: (stage: string, progress: number) => void }
+  hooks: {
+    throwIfCancelled: () => void
+    report: (stage: string, progress: number) => void
+    /** Media already present before this prompt was submitted. */
+    excludeUrls: Set<string>
+    networkVideos: NetworkVideoWatch
+  }
 ): Promise<string[]> {
-  const selector =
-    params.mode === 'video'
-      ? 'video[src], video source[src]'
-      : 'img[src*="googleusercontent"], img[src*="media"], img[src*="/fx/api/"]'
   const deadline = Date.now() + GENERATION_TIMEOUT_MS
   let lastRefresh = Date.now()
+  let emptyStreak = 0
+  // Return extras so download can skip CORS-blocked / UI decoys.
+  const candidateBudget = Math.max(params.outputCount * 4, 8)
 
   while (Date.now() < deadline) {
     hooks.throwIfCancelled()
+    await dismissBlockingOverlays(page)
 
-    // Credits can surface after submit as well as immediately — catch that so
-    // the queue can park this profile and continue on another without stalling.
     const bodyText = await page
       .locator('body')
       .innerText({ timeout: 2000 })
@@ -555,33 +586,49 @@ async function waitForResults(
       throw new FlowCreditsExhaustedError(sentence?.slice(0, 160))
     }
 
-    const candidates = await page
-      .locator(selector)
-      .evaluateAll((nodes) =>
-        nodes
-          .map((node) => (node as unknown as { src?: string }).src ?? '')
-          .filter((src) => src.length > 0 && !src.startsWith('blob:') && !src.startsWith('data:'))
-      )
-      .catch(() => [] as string[])
+    const fresh = (await collectMediaCandidates(page, params.mode))
+      .concat(hooks.networkVideos.urls())
+      .filter((url) => !hooks.excludeUrls.has(url))
+      .filter((url) => !looksLikeUiAssetUrl(url))
 
-    const ready = await probeDownloadable(page, [...new Set(candidates)])
-    if (ready.length >= params.outputCount) return ready.slice(0, params.outputCount)
+    const ready = (await probeDownloadable(page, fresh)).filter((url) => !looksLikeUiAssetUrl(url))
+    const playable = (await collectPlayableVideoUrls(page))
+      .filter((url) => !hooks.excludeUrls.has(url))
+      .filter((url) => !looksLikeUiAssetUrl(url))
 
-    // Flow reports no progress of its own, so say how long we have been
-    // waiting rather than implying a percentage we cannot know.
+    const pooled = rankMediaUrls([...new Set([...hooks.networkVideos.urls(), ...ready, ...playable, ...fresh])], params).filter(
+      (url) => !hooks.excludeUrls.has(url) && !looksLikeUiAssetUrl(url)
+    )
+
+    // Prefer network-captured https clips + playable videos; don't require the
+    // fragile in-page ranged probe to succeed (CORS often blocks it).
+    const usable =
+      params.mode === 'video'
+        ? pooled.filter((url) => url.startsWith('blob:') || /^https?:/i.test(url) || playable.includes(url))
+        : pooled
+
+    if (usable.length >= params.outputCount) {
+      return usable.slice(0, candidateBudget)
+    }
+
+    emptyStreak = usable.length === 0 ? emptyStreak + 1 : 0
+
     const elapsed = GENERATION_TIMEOUT_MS - (deadline - Date.now())
     const waited = formatWait(elapsed)
     hooks.report(
-      ready.length > 0
-        ? `Flow finished ${ready.length} of ${params.outputCount} — ${waited} elapsed`
+      usable.length > 0
+        ? `New Flow clip detected — preparing download (${waited})`
         : `Flow is rendering — ${waited} elapsed`,
       Math.min(0.85, 0.42 + (elapsed / GENERATION_TIMEOUT_MS) * 0.43)
     )
 
     await page.waitForTimeout(POLL_MS)
 
-    if (Date.now() - lastRefresh > REFRESH_INTERVAL_MS) {
+    // Only reload when we have seen *nothing* for a while. Reloading while a
+    // finished clip is on screen is what made the wait loop appear stuck.
+    if (emptyStreak >= 3 && Date.now() - lastRefresh > REFRESH_INTERVAL_MS) {
       lastRefresh = Date.now()
+      emptyStreak = 0
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => undefined)
       await page.waitForTimeout(6000)
     }
@@ -592,9 +639,169 @@ async function waitForResults(
   )
 }
 
+interface NetworkVideoWatch {
+  urls: () => string[]
+  dispose: () => void
+}
+
+/** Captures large video responses as they arrive — more reliable than DOM src. */
+function watchNetworkVideos(page: Page, exclude: Set<string>): NetworkVideoWatch {
+  const found = new Set<string>()
+
+  const onResponse = (response: { url: () => string; headers: () => Record<string, string>; status: () => number }): void => {
+    try {
+      if (response.status() < 200 || response.status() >= 400) return
+      const url = response.url()
+      if (!url || exclude.has(url) || looksLikeUiAssetUrl(url)) return
+
+      const headers = response.headers()
+      const type = headers['content-type'] ?? headers['Content-Type'] ?? ''
+      const length = Number(headers['content-length'] ?? headers['Content-Length'] ?? 0)
+      const looksVideo =
+        /video\//i.test(type) ||
+        /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url) ||
+        /mime=video|video%2F|\/video\//i.test(url)
+
+      if (!looksVideo) return
+      if (length > 0 && length < MIN_VIDEO_BYTES) return
+      found.add(url)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  page.on('response', onResponse)
+  return {
+    urls: () => [...found],
+    dispose: () => page.off('response', onResponse)
+  }
+}
+
+/** Tiny icons / favicons / UI chrome that used to be saved as fake “mp4” files. */
+export function looksLikeUiAssetUrl(url: string): boolean {
+  return (
+    /favicon|sprite|icon|logo|avatar|emoji|static\/.*\.(png|svg|gif|webp)/i.test(url) ||
+    /\.(png|svg|gif|webp|ico)(\?|$)/i.test(url)
+  )
+}
+
+/** Prefer fresher, larger-looking generation URLs over leftover UI loops. */
+function rankMediaUrls(urls: string[], params: GenerationParams): string[] {
+  return [...urls].sort((left, right) => scoreMediaUrl(right, params) - scoreMediaUrl(left, params))
+}
+
+function scoreMediaUrl(url: string, params: GenerationParams): number {
+  let score = 0
+  if (url.startsWith('blob:')) score += 50
+  if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) score += 20
+  if (/googleusercontent|storage\.googleapis|\/video\//i.test(url)) score += 15
+  if (params.mode === 'video' && /image|thumb|poster|png|jpg/i.test(url)) score -= 40
+  return score
+}
+
+/** Pull every plausible media URL from the live page — DOM + performance log. */
+export async function collectMediaCandidates(page: Page, mode: GenerationParams['mode']): Promise<string[]> {
+  return page
+    .evaluate((mediaMode) => {
+      // Runs in the page; the main process has no DOM lib to type it with.
+      type MediaEl = {
+        currentSrc?: string
+        src?: string
+        getAttribute(name: string): string | null
+        querySelectorAll(s: string): Iterable<{ getAttribute(name: string): string | null }>
+      }
+      type AnchorEl = { href?: string }
+      type ImgEl = { currentSrc?: string; getAttribute(name: string): string | null }
+      const doc = (
+        globalThis as unknown as {
+          document: {
+            querySelectorAll(s: string): Iterable<MediaEl | AnchorEl | ImgEl>
+          }
+          performance: { getEntriesByType(type: string): { name: string }[] }
+        }
+      ).document
+      const perf = (globalThis as unknown as { performance: { getEntriesByType(type: string): { name: string }[] } })
+        .performance
+
+      const urls = new Set<string>()
+      const looksMedia = (value: string): boolean => {
+        if (!value) return false
+        if (value.startsWith('blob:')) return true
+        if (value.startsWith('data:')) return false
+        return (
+          /\.(mp4|webm|mov|m4v)(\?|$)/i.test(value) ||
+          /googleusercontent|ggpht|storage\.googleapis|video\.google|\/video\/|mime=video|video%2F|\/fx\/(?:api|media)/i.test(
+            value
+          )
+        )
+      }
+
+      if (mediaMode === 'video') {
+        for (const video of doc.querySelectorAll('video') as Iterable<MediaEl>) {
+          const current = video.currentSrc || video.getAttribute('src') || video.src || ''
+          if (current) urls.add(current)
+          for (const source of video.querySelectorAll('source')) {
+            const src = source.getAttribute('src')
+            if (src) urls.add(src)
+          }
+        }
+      } else {
+        for (const img of doc.querySelectorAll('img') as Iterable<ImgEl>) {
+          const src = img.currentSrc || img.getAttribute('src') || ''
+          if (looksMedia(src) || /googleusercontent|\/fx\//i.test(src)) urls.add(src)
+        }
+      }
+
+      for (const anchor of doc.querySelectorAll('a[href]') as Iterable<AnchorEl>) {
+        const href = anchor.href ?? ''
+        if (looksMedia(href)) urls.add(href)
+      }
+
+      for (const entry of perf.getEntriesByType('resource')) {
+        if (looksMedia(entry.name)) urls.add(entry.name)
+      }
+
+      return Array.from(urls)
+    }, mode)
+    .catch(() => [] as string[])
+}
+
 /**
- * Returns the URLs that actually serve bytes right now. A ranged request keeps
- * the check cheap — we only need to know the file exists, not fetch it twice.
+ * Finished Flow clips often use blob: URLs. Those never pass a ranged HTTPS
+ * probe, but the <video> element already knows they are playable.
+ */
+export async function collectPlayableVideoUrls(page: Page): Promise<string[]> {
+  return page
+    .evaluate(() => {
+      type VideoEl = {
+        currentSrc?: string
+        src?: string
+        readyState: number
+        duration: number
+        videoWidth: number
+        videoHeight: number
+      }
+      const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): Iterable<VideoEl> } }).document
+      const ready: string[] = []
+      for (const video of doc.querySelectorAll('video')) {
+        const src = video.currentSrc || video.src || ''
+        if (!src) continue
+        // Ignore UI chrome / tiny decorative videos.
+        if (video.videoWidth > 0 && video.videoWidth < 240) continue
+        if (video.videoHeight > 0 && video.videoHeight < 240) continue
+        // HAVE_CURRENT_DATA or better, or a known duration means the clip exists.
+        if (video.readyState >= 2 || (Number.isFinite(video.duration) && video.duration > 0.5)) {
+          ready.push(src)
+        }
+      }
+      return Array.from(new Set(ready))
+    })
+    .catch(() => [] as string[])
+}
+
+/**
+ * Returns the URLs that actually serve bytes right now. Blob URLs are checked
+ * by size; https URLs try a ranged GET then a plain GET (Flow often rejects Range).
  */
 async function probeDownloadable(page: Page, urls: string[]): Promise<string[]> {
   if (urls.length === 0) return []
@@ -604,7 +811,18 @@ async function probeDownloadable(page: Page, urls: string[]): Promise<string[]> 
       const ready: string[] = []
       for (const url of candidates) {
         try {
-          const response = await fetch(url, { headers: { Range: 'bytes=0-2047' } })
+          if (url.startsWith('blob:') || url.startsWith('data:')) {
+            const response = await fetch(url)
+            if (!response.ok) continue
+            const buffer = await response.arrayBuffer()
+            if (buffer.byteLength > 8_000) ready.push(url)
+            continue
+          }
+
+          let response = await fetch(url, { headers: { Range: 'bytes=0-2047' } })
+          if (!response.ok && response.status !== 206) {
+            response = await fetch(url)
+          }
           if (!response.ok && response.status !== 206) continue
           const buffer = await response.arrayBuffer()
           if (buffer.byteLength > 512) ready.push(url)
@@ -617,11 +835,111 @@ async function probeDownloadable(page: Page, urls: string[]): Promise<string[]> 
     .catch(() => [] as string[])
 }
 
+export function isLikelyVideoBuffer(buffer: Buffer): boolean {
+  if (buffer.byteLength < MIN_VIDEO_BYTES) return false
+  // PNG / JPEG / GIF / WebP masquerading as .mp4
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return false
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return false
+  if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46) return false
+  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return false
+  // ISO BMFF (mp4/mov) has "ftyp" at byte 4
+  if (buffer.toString('ascii', 4, 8) === 'ftyp') return true
+  // WebM / Matroska
+  if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) return true
+  // Accept large unknown binary as a last resort — better than a 2 KB PNG.
+  return buffer.byteLength > 250_000
+}
+
+function isLikelyImageBuffer(buffer: Buffer): boolean {
+  if (buffer.byteLength < MIN_IMAGE_BYTES) return false
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return true
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return true
+  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return true
+  return buffer.byteLength > 40_000
+}
+
+function bufferFromBase64Binary(base64: string): Buffer {
+  return Buffer.from(base64, 'base64')
+}
+
 /**
- * Flow serves results from a normal URL rather than a stream, so fetching from
- * inside the page — where the session's cookies sign the request — returns the
- * real file.
+ * Prefer Playwright's authenticated request context for https (avoids page CORS).
+ * Blob URLs still have to be read inside the page.
  */
+export async function fetchMediaBuffer(page: Page, mediaUrl: string): Promise<Buffer> {
+  if (/^https?:\/\//i.test(mediaUrl)) {
+    const response = await page.context().request.get(mediaUrl, {
+      timeout: 180_000,
+      maxRedirects: 10,
+      failOnStatusCode: false
+    })
+    if (response.ok()) {
+      const buffer = Buffer.from(await response.body())
+      if (buffer.byteLength > 0) return buffer
+    }
+
+    // Some CDNs reject the Node client but allow credentialed page fetch.
+    try {
+      return await fetchMediaBufferInPage(page, mediaUrl)
+    } catch {
+      throw new Error(`HTTP ${response.status()} fetching media`)
+    }
+  }
+
+  return fetchMediaBufferInPage(page, mediaUrl)
+}
+
+async function fetchMediaBufferInPage(page: Page, mediaUrl: string): Promise<Buffer> {
+  const base64 = await page.evaluate(async (source) => {
+    const response = await fetch(source, { credentials: 'include', mode: 'cors' })
+    if (!response.ok) throw new Error(`Flow returned ${response.status} for the result`)
+    const buffer = await response.arrayBuffer()
+    if (buffer.byteLength === 0) throw new Error('The result was empty')
+
+    const bytes = new Uint8Array(buffer)
+    let binary = ''
+    const CHUNK = 0x8000
+    for (let offset = 0; offset < bytes.length; offset += CHUNK) {
+      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(offset, offset + CHUNK)))
+    }
+    return btoa(binary)
+  }, mediaUrl)
+
+  return bufferFromBase64Binary(base64)
+}
+
+/** Last resort: click Flow's download control and catch the browser download. */
+async function downloadViaFlowUi(page: Page): Promise<Buffer | null> {
+  const candidates = [
+    page.getByRole('button', { name: /download|unduh|save|simpan|file_download/i }),
+    page.locator('a[download], a[href*="download"]').filter({ hasText: /download|unduh|save|simpan/i }),
+    page.locator('[aria-label*="download" i], [aria-label*="unduh" i], [data-tooltip*="download" i]')
+  ]
+
+  for (const locator of candidates) {
+    const control = locator.last()
+    if (!(await control.isVisible({ timeout: 1500 }).catch(() => false))) continue
+
+    try {
+      const downloadPromise = page.waitForEvent('download', { timeout: 45_000 })
+      await control.click({ timeout: 8000 }).catch(async () => {
+        await control.click({ timeout: 8000, force: true })
+      })
+      const download = await downloadPromise
+      const tempPath = await download.path()
+      if (!tempPath) {
+        const failure = await download.failure()
+        throw new Error(failure ?? 'Download produced no file')
+      }
+      return await readFile(tempPath)
+    } catch {
+      /* try the next control */
+    }
+  }
+
+  return null
+}
+
 async function downloadResults(args: {
   page: Page
   mediaUrls: string[]
@@ -634,43 +952,68 @@ async function downloadResults(args: {
 
   const extension = params.mode === 'video' ? 'mp4' : 'png'
   const outputs: GenerationOutput[] = []
+  const failures: string[] = []
 
-  for (const [index, mediaUrl] of mediaUrls.entries()) {
-    const base64 = await page.evaluate(async (source) => {
-      const response = await fetch(source)
-      if (!response.ok) throw new Error(`Flow returned ${response.status} for the result`)
-      const buffer = await response.arrayBuffer()
-      if (buffer.byteLength === 0) throw new Error('The result was empty')
+  const trySave = async (buffer: Buffer, sourceUrl: string | null, sourceLabel: string): Promise<boolean> => {
+    const valid = params.mode === 'video' ? isLikelyVideoBuffer(buffer) : isLikelyImageBuffer(buffer)
+    if (!valid) {
+      failures.push(`${sourceLabel} (${buffer.byteLength} bytes — rejected as UI/asset)`)
+      return false
+    }
 
-      const bytes = new Uint8Array(buffer)
-      let binary = ''
-      const CHUNK = 0x8000
-      for (let offset = 0; offset < bytes.length; offset += CHUNK) {
-        binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(offset, offset + CHUNK)))
-      }
-      return btoa(binary)
-    }, mediaUrl)
-
-    const suffix = mediaUrls.length > 1 ? `-${index + 1}` : ''
+    const suffix = outputs.length > 0 ? `-${outputs.length + 1}` : ''
     const path = join(outputDirectory, `${basename}${suffix}.${extension}`)
-    await writeFile(path, Buffer.from(base64, 'base64'))
+    await writeFile(path, buffer)
 
-    const output: GenerationOutput = { path, url: toMediaUrl('outputs', path), kind: params.mode }
-
-    // Flow gives no poster image, and a video card with no frame reads as
-    // unfinished. Grab one from the clip itself.
+    let thumbnailUrl: string | undefined
     if (params.mode === 'video') {
       const posterPath = join(outputDirectory, `${basename}${suffix}-poster.jpg`)
-      if (await capturePoster(page, mediaUrl, posterPath)) {
-        output.thumbnailUrl = toMediaUrl('outputs', posterPath)
+      // Poster capture needs a fetchable URL; skip quietly if it fails.
+      const httpsSource =
+        (sourceUrl && /^https?:/i.test(sourceUrl) ? sourceUrl : null) ??
+        mediaUrls.find((url) => /^https?:/i.test(url))
+      if (httpsSource && (await capturePoster(page, httpsSource, posterPath))) {
+        thumbnailUrl = toMediaUrl('outputs', posterPath)
       }
     }
 
-    outputs.push(output)
+    outputs.push(
+      identityForOutput({
+        path,
+        url: toMediaUrl('outputs', path),
+        kind: params.mode,
+        buffer,
+        sourceUrl,
+        thumbnailUrl
+      })
+    )
+    return true
+  }
+
+  for (const mediaUrl of mediaUrls) {
+    if (outputs.length >= params.outputCount) break
+    try {
+      const buffer = await fetchMediaBuffer(page, mediaUrl)
+      await trySave(buffer, mediaUrl, mediaUrl.slice(0, 96))
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  if (outputs.length < params.outputCount && params.mode === 'video') {
+    try {
+      const viaUi = await downloadViaFlowUi(page)
+      if (viaUi) await trySave(viaUi, null, 'Flow UI download button')
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error))
+    }
   }
 
   if (outputs.length === 0) {
-    throw new FlowUiError('Flow finished but no media could be downloaded.')
+    throw new FlowUiError(
+      'Flow finished but no real shot media could be downloaded (UI background/icons were ignored).',
+      failures.slice(0, 6)
+    )
   }
 
   return outputs
