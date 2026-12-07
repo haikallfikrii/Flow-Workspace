@@ -27,8 +27,8 @@ export function Logo({ collapsed = false, className }: LogoProps): ReactNode {
 
       {!collapsed && (
         <div className="min-w-0">
-          <p className="truncate font-display text-sm font-semibold tracking-tight text-ink">Flow</p>
-          <p className="-mt-0.5 truncate text-2xs tracking-wide text-ink-ghost">Workspace</p>
+          <p className="truncate font-display text-sm font-semibold tracking-tight text-ink">FarmFlow</p>
+          <p className="-mt-0.5 truncate text-2xs tracking-wide text-ink-ghost">Desktop studio</p>
         </div>
       )}
     </div>
