@@ -6,6 +6,7 @@ import { ensureAppDirectories } from './services/paths'
 import { ProfileManager } from './services/profile-manager'
 import { RenderQueue } from './services/render-queue'
 import { WorkspaceStore } from './services/store'
+import { resolveFfmpeg } from './services/stitcher'
 import { createMainWindow } from './window'
 
 // Must happen before `whenReady`, while the protocol registry is still open.
@@ -35,7 +36,7 @@ app.whenReady().then(async () => {
 
   // GUI launches (Dock / Finder) get a tiny PATH; brew tools like ffmpeg live
   // under /opt/homebrew/bin. Warm the resolver so stitch status is accurate.
-  void import('./services/stitcher').then(({ resolveFfmpeg }) => resolveFfmpeg())
+  void resolveFfmpeg()
 
   profiles.setHeadless(!store.settings.showBrowserWindow)
 
