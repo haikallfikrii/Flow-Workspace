@@ -18,7 +18,10 @@ const SESSION_COOKIES = ['SID', 'HSID', 'SSID']
  */
 const LIST_ACCOUNTS_URL = 'https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard'
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Full-string email (for ListAccounts string cells). */
+const EMAIL_EXACT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Email anywhere inside a blob (raw ListAccounts / HTML text). */
+const EMAIL_ANYWHERE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i
 
 export async function hasGoogleSession(context: BrowserContext): Promise<boolean> {
   try {
@@ -74,7 +77,7 @@ async function readAccountDetails(context: BrowserContext): Promise<AccountDetai
 
   // Email extraction: regex the raw payload because the response is
   // positional/undocumented and can change over time.
-  const emailMatch = text.match(EMAIL_PATTERN)
+  const emailMatch = text.match(EMAIL_ANYWHERE)
   if (!emailMatch?.[0]) return {}
 
   const details: AccountDetails = { email: emailMatch[0] }
@@ -82,10 +85,10 @@ async function readAccountDetails(context: BrowserContext): Promise<AccountDetai
   // Best-effort displayName + avatar from structured parse (when available).
   if (payload) {
     const strings = collectStrings(payload)
-    const emailIndex = strings.findIndex((value) => EMAIL_PATTERN.test(value))
+    const emailIndex = strings.findIndex((value) => EMAIL_EXACT.test(value))
     if (emailIndex !== -1) {
       const previous = strings[emailIndex - 1]
-      if (previous && !EMAIL_PATTERN.test(previous) && !previous.startsWith('http') && previous.trim().length > 0) {
+      if (previous && !EMAIL_EXACT.test(previous) && !previous.startsWith('http') && previous.trim().length > 0) {
         details.displayName = previous
       }
 

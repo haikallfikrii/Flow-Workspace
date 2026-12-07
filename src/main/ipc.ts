@@ -170,7 +170,11 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
       try {
         const { refreshAccountStatus } = await import('./services/flow-credits')
         const context = await profiles.acquire(account, { headless: false })
-        const snapshot = await refreshAccountStatus(context, store.settings.flowUrl)
+        const snapshot = await refreshAccountStatus(context, {
+          entryUrl: store.settings.flowUrl,
+          plannerModel: store.settings.plannerModel,
+          plannerBaseUrl: store.settings.plannerBaseUrl
+        })
         updated =
           (await store.setAccountStatus(account.id, {
             identity: snapshot.identity ?? identity,
@@ -225,7 +229,11 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
     try {
       const { refreshAccountStatus } = await import('./services/flow-credits')
       const context = await profiles.acquire(account, { headless: !store.settings.showBrowserWindow })
-      const snapshot = await refreshAccountStatus(context, store.settings.flowUrl)
+      const snapshot = await refreshAccountStatus(context, {
+        entryUrl: store.settings.flowUrl,
+        plannerModel: store.settings.plannerModel,
+        plannerBaseUrl: store.settings.plannerBaseUrl
+      })
 
       const updated = await store.setAccountStatus(account.id, {
         identity: snapshot.identity,
@@ -515,6 +523,8 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
       attachments,
       engine: store.settings.engine,
       flowUrl: store.settings.flowUrl,
+      plannerModel: store.settings.plannerModel,
+      plannerBaseUrl: store.settings.plannerBaseUrl,
       flowProjectUrl: project.flowProjects?.[account.id] ?? null,
       onProjectResolved: (projectUrl) => {
         void store.setProjectFlowUrl(request.projectId, account.id, projectUrl)

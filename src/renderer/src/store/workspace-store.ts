@@ -491,7 +491,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     toast.success(
       email ?? result.data.name,
       credits === null || credits === undefined
-        ? 'Connected — open Flow to confirm credits, then Refresh again.'
+        ? 'Connected — credits not visible yet. Ensure a planner API key is saved, then Refresh again.'
         : `${credits} Flow credit${credits === 1 ? '' : 's'} remaining`
     )
     return true

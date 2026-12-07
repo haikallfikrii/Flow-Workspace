@@ -14,7 +14,7 @@ import type {
   GenerationProgress,
   GenerationRequest
 } from '@shared/types'
-import { findFlowAspect, normaliseParams } from '@shared/types'
+import { DEFAULT_PLANNER_BASE_URL, DEFAULT_PLANNER_MODEL, findFlowAspect, normaliseParams } from '@shared/types'
 import { mimeTypeFor } from './attachments'
 import { compositionHtml, seedFromString, type CompositionConfig } from './composition'
 import {
@@ -46,6 +46,9 @@ interface RunOptions {
   flowUrl: string
   /** The Flow project this app project uses on this account, if known. */
   flowProjectUrl?: string | null
+  /** Planner model/base URL so Flow UI misses can be resolved by the LLM agent. */
+  plannerModel?: string
+  plannerBaseUrl?: string
   /** Called when a run settles on a Flow project worth reusing next time. */
   onProjectResolved?: (projectUrl: string) => void
   /**
@@ -93,6 +96,8 @@ export class GenerationEngine extends EventEmitter {
     engine,
     flowUrl,
     flowProjectUrl,
+    plannerModel,
+    plannerBaseUrl,
     onProjectResolved,
     onProgress
   }: RunOptions): Promise<Generation> {
@@ -148,6 +153,10 @@ export class GenerationEngine extends EventEmitter {
           outputDirectory,
           entryUrl: flowUrl,
           projectUrl: flowProjectUrl ?? null,
+          agent: {
+            model: plannerModel || DEFAULT_PLANNER_MODEL,
+            baseUrl: plannerBaseUrl || DEFAULT_PLANNER_BASE_URL
+          },
           ...(request.outputBasename ? { outputBasename: request.outputBasename } : {}),
           ...(request.referenceImages?.length
             ? { referenceImagePaths: request.referenceImages.map((image) => image.path) }

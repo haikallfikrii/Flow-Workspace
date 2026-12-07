@@ -1,6 +1,6 @@
 {
   "name": "flow-workspace",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "FarmFlow — a desktop workspace for prompt-driven media generation, with per-client persistent browser profiles.",
   "main": "./out/main/index.js",
   "author": "FarmFlow",

@@ -259,7 +259,10 @@ async function collectClipsFromAccount(args: {
     const projectUrl = project.flowProjects?.[account.id] ?? null
     const reused = projectUrl ? await openExistingProject(page, projectUrl) : false
     if (!reused) {
-      await openFlowApp(page, context, store.settings.flowUrl || FLOW_URL)
+      await openFlowApp(page, context, store.settings.flowUrl || FLOW_URL, {
+        model: store.settings.plannerModel,
+        baseUrl: store.settings.plannerBaseUrl
+      })
       await dismissConsent(page)
       await ensureProject(page)
     }

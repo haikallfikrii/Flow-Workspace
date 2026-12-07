@@ -156,7 +156,7 @@ export function SettingsView(): ReactNode {
 
         <Section
           title="Browser profiles"
-          description="Each row is one FarmFlow profile (Personal, Client 1, …). The email is the Google account signed into that profile; credits are read from Flow when you Refresh."
+          description="Each row is one FarmFlow profile (Personal, Client 1, …). Refresh opens Flow, clicks the Google account avatar (not More options), and reads email + credits. Needs a planner API key in Settings so FarmFlow can adapt when Flow’s UI moves."
         >
           <div className="divide-y divide-edge-subtle overflow-hidden rounded-2xl border border-edge-subtle">
             {accounts.map((account) => (

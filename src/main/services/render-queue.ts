@@ -300,6 +300,8 @@ export class RenderQueue extends EventEmitter {
       attachments: [],
       engine: settings.engine,
       flowUrl: settings.flowUrl,
+      plannerModel: settings.plannerModel,
+      plannerBaseUrl: settings.plannerBaseUrl,
       flowProjectUrl: this.deps.store.findProject(job.projectId)?.flowProjects?.[account.id] ?? null,
       onProjectResolved: (projectUrl) => {
         void this.deps.store.setProjectFlowUrl(job.projectId, account.id, projectUrl)

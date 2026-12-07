@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import type { GenerationOutput, GenerationParams } from '@shared/types'
 import { identityForOutput } from './clip-identity'
+import { agentClick, type UiAgentConfig } from './flow-ui-agent'
 import { hasGoogleSession } from './google-session'
 import { toMediaUrl } from './media-url'
 
@@ -121,6 +122,8 @@ export interface FlowRunOptions {
   outputBasename?: string
   /** Local image paths to upload and condition this shot on. */
   referenceImagePaths?: string[]
+  /** When set, brittle UI misses fall back to the planner LLM reading the tab. */
+  agent?: UiAgentConfig | null
   report: (stage: string, progress: number) => void
   throwIfCancelled: () => void
 }
@@ -156,6 +159,7 @@ export async function runFlowGeneration(options: FlowRunOptions): Promise<FlowRu
     projectUrl,
     outputBasename,
     referenceImagePaths,
+    agent,
     report,
     throwIfCancelled
   } = options
@@ -169,15 +173,15 @@ export async function runFlowGeneration(options: FlowRunOptions): Promise<FlowRu
 
     if (!reused) {
       report('Opening Google Flow', 0.06)
-      await openFlowApp(page, context, entryUrl)
+      await openFlowApp(page, context, entryUrl, agent)
       throwIfCancelled()
 
       report('Clearing first-run dialogs', 0.14)
-      await dismissConsent(page)
+      await dismissConsent(page, agent)
       throwIfCancelled()
 
       report('Opening a Flow project', 0.2)
-      await ensureProject(page)
+      await ensureProject(page, agent)
     } else {
       report('Reopening your Flow project', 0.2)
     }
@@ -200,7 +204,7 @@ export async function runFlowGeneration(options: FlowRunOptions): Promise<FlowRu
 
     try {
       report('Writing the prompt', 0.34)
-      await submitPrompt(page, prompt, params)
+      await submitPrompt(page, prompt, params, agent)
       throwIfCancelled()
 
       // Checked right after submitting: when an account is dry Flow says so
@@ -238,7 +242,12 @@ function clickable(page: Page, text: RegExp) {
   return page.locator('button, [role="button"], a, [role="menuitem"], [role="radio"]').filter({ hasText: text })
 }
 
-export async function openFlowApp(page: Page, context: BrowserContext, entryUrl: string): Promise<void> {
+export async function openFlowApp(
+  page: Page,
+  context: BrowserContext,
+  entryUrl: string,
+  agent?: UiAgentConfig | null
+): Promise<void> {
   await page.goto(entryUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
   await page.waitForTimeout(6000)
 
@@ -255,6 +264,17 @@ export async function openFlowApp(page: Page, context: BrowserContext, entryUrl:
   }
 
   if (!(await isLandingPage(page))) return
+
+  // Flow renamed the CTA — let the planner pick the right control from the tab.
+  if (agent) {
+    await agentClick(
+      page,
+      'Get past the Google Flow marketing / landing page into the actual creative studio. Click Try it now / Create with Google Flow / the main entrance CTA. Do not click More options, social links, or Upgrade.',
+      agent
+    )
+    await page.waitForTimeout(5000)
+    if (!(await isLandingPage(page))) return
+  }
 
   if (!(await hasGoogleSession(context))) throw new FlowSignedOutError()
 
@@ -277,7 +297,7 @@ async function isLandingPage(page: Page): Promise<boolean> {
  * button disabled until the copy has been scrolled to the end, so every
  * scrollable container is driven to the bottom before each attempt.
  */
-export async function dismissConsent(page: Page): Promise<void> {
+export async function dismissConsent(page: Page, agent?: UiAgentConfig | null): Promise<void> {
   for (let round = 0; round < 8; round += 1) {
     await page
       .evaluate(() => {
@@ -301,6 +321,15 @@ export async function dismissConsent(page: Page): Promise<void> {
       await button.click({ timeout: 8000 }).catch(() => undefined)
       advanced = true
       break
+    }
+
+    if (!advanced && agent && round === 0) {
+      // One LLM assist pass for localised / renamed consent buttons.
+      advanced = await agentClick(
+        page,
+        'Dismiss any first-run consent, privacy, or welcome dialog. Click Continue / Next / I agree / Accept / Got it / Done. Do not click More options.',
+        agent
+      )
     }
 
     if (!advanced) return
@@ -332,7 +361,7 @@ export async function openExistingProject(page: Page, projectUrl: string): Promi
  * a new one. Flow's empty home often shows "Try it now!" instead of
  * "New project", so both (and a few localised variants) are tried.
  */
-export async function ensureProject(page: Page): Promise<void> {
+export async function ensureProject(page: Page, agent?: UiAgentConfig | null): Promise<void> {
   if (page.url().includes('/project/')) return
 
   // Prefer an existing project card/link before creating another one.
@@ -363,6 +392,17 @@ export async function ensureProject(page: Page): Promise<void> {
     // prompt box appearing is enough proof we are inside one.
     const box = page.getByPlaceholder(/what do you want to create/i).first()
     if (await box.isVisible({ timeout: 5000 }).catch(() => false)) return
+  }
+
+  if (agent && !page.url().includes('/project/')) {
+    await agentClick(
+      page,
+      'Open or create a Flow project so the prompt box appears. Click New project / Create project / Try it now / an existing project card. Do not click More options, Upgrade, or social links.',
+      agent
+    )
+    await page.waitForTimeout(5000)
+    const box = page.getByPlaceholder(/what do you want to create/i).first()
+    if (page.url().includes('/project/') || (await box.isVisible({ timeout: 5000 }).catch(() => false))) return
   }
 
   if (!page.url().includes('/project/')) {
@@ -491,15 +531,35 @@ async function dismissBlockingOverlays(page: Page): Promise<void> {
   }
 }
 
-async function submitPrompt(page: Page, prompt: string, params: GenerationParams): Promise<void> {
+async function submitPrompt(
+  page: Page,
+  prompt: string,
+  params: GenerationParams,
+  agent?: UiAgentConfig | null
+): Promise<void> {
   await dismissBlockingOverlays(page)
 
-  const box = page
+  let box = page
     .getByPlaceholder(/what do you want to create|apa yang ingin anda buat/i)
     .or(page.locator('[contenteditable="true"][role="textbox"], textarea, [contenteditable="true"]'))
     .first()
 
   if (!(await box.isVisible({ timeout: 10_000 }).catch(() => false))) {
+    if (agent) {
+      await agentClick(
+        page,
+        'Focus the main prompt / create text box in Google Flow so we can type a generation prompt. Do not click More options.',
+        agent
+      )
+      await page.waitForTimeout(800)
+      box = page
+        .getByPlaceholder(/what do you want to create|apa yang ingin anda buat/i)
+        .or(page.locator('[contenteditable="true"][role="textbox"], textarea, [contenteditable="true"]'))
+        .first()
+    }
+  }
+
+  if (!(await box.isVisible({ timeout: 6_000 }).catch(() => false))) {
     throw new FlowUiError("Couldn't find Flow's prompt box.", await visibleControlLabels(page))
   }
 
@@ -515,6 +575,15 @@ async function submitPrompt(page: Page, prompt: string, params: GenerationParams
     .last()
   if (await send.isVisible({ timeout: 4000 }).catch(() => false)) {
     await send.click({ timeout: 8000 }).catch(() => undefined)
+    return
+  }
+
+  if (agent) {
+    await agentClick(
+      page,
+      'Submit / send the prompt that was just typed (Create / Send / arrow_forward). Do not click More options or Upgrade.',
+      agent
+    )
     return
   }
   await page.keyboard.press('Enter')
