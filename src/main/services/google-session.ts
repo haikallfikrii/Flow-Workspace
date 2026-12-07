@@ -53,31 +53,52 @@ interface AccountDetails {
 }
 
 async function readAccountDetails(context: BrowserContext): Promise<AccountDetails> {
-  let payload: unknown
+  let text = ''
+  let payload: unknown = null
+
   try {
     const response = await context.request.get(LIST_ACCOUNTS_URL, { timeout: 10_000 })
     if (!response.ok()) return {}
-    payload = await response.json()
+    text = await response.text()
+
+    // Sometimes ListAccounts returns a JSON blob; other times it can change
+    // shape enough that JSON.parse fails. We support both.
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      payload = null
+    }
   } catch {
     return {}
   }
 
-  // The response is a deeply nested, positional array whose shape has changed
-  // over time, so pick fields out by what they look like rather than by index.
-  const strings = collectStrings(payload)
+  // Email extraction: regex the raw payload because the response is
+  // positional/undocumented and can change over time.
+  const emailMatch = text.match(EMAIL_PATTERN)
+  if (!emailMatch?.[0]) return {}
 
-  const emailIndex = strings.findIndex((value) => EMAIL_PATTERN.test(value))
-  if (emailIndex === -1) return {}
+  const details: AccountDetails = { email: emailMatch[0] }
 
-  const details: AccountDetails = { email: strings[emailIndex] }
+  // Best-effort displayName + avatar from structured parse (when available).
+  if (payload) {
+    const strings = collectStrings(payload)
+    const emailIndex = strings.findIndex((value) => EMAIL_PATTERN.test(value))
+    if (emailIndex !== -1) {
+      const previous = strings[emailIndex - 1]
+      if (previous && !EMAIL_PATTERN.test(previous) && !previous.startsWith('http') && previous.trim().length > 0) {
+        details.displayName = previous
+      }
 
-  const previous = strings[emailIndex - 1]
-  if (previous && !EMAIL_PATTERN.test(previous) && !previous.startsWith('http') && previous.trim().length > 0) {
-    details.displayName = previous
+      const avatar = strings.find((value) => value.startsWith('https://') && value.includes('googleusercontent.com'))
+      if (avatar) details.avatarUrl = avatar
+    }
   }
 
-  const avatar = strings.find((value) => value.startsWith('https://') && value.includes('googleusercontent.com'))
-  if (avatar) details.avatarUrl = avatar
+  // Fallback avatar extraction directly from raw text.
+  if (!details.avatarUrl) {
+    const avatarMatch = text.match(/https:\/\/[^"'\\s]+googleusercontent\.com[^"'\\s]+/)
+    if (avatarMatch?.[0]) details.avatarUrl = avatarMatch[0]
+  }
 
   return details
 }

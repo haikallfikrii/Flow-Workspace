@@ -174,11 +174,22 @@ async function readCreditsFromProfileMenu(page: Page): Promise<number | null> {
     await locator.click({ timeout: 3000 }).catch(() => undefined)
     await page.waitForTimeout(800)
 
+    // Prefer actual menu/dialog containers that contain "credits".
+    // Google often renders the balance inside the account popover.
     const menuText = await page
-      .locator('[role="menu"], [role="dialog"], [data-menu], body')
+      .locator('[role="menu"], [role="dialog"], [data-menu]')
+      .filter({ hasText: /credits?/i })
       .first()
       .innerText({ timeout: 3000 })
-      .catch(() => '')
+      .catch(async () => {
+        return (
+          (await page
+            .locator('[role="menu"], [role="dialog"], [data-menu], body')
+            .first()
+            .innerText({ timeout: 3000 })
+            .catch(() => '')) || ''
+        )
+      })
 
     const value = pickCreditsFromText(menuText)
     await page.keyboard.press('Escape').catch(() => undefined)
@@ -192,6 +203,8 @@ function pickCreditsFromText(text: string): number | null {
   if (!text) return null
 
   const patterns = [
+    /(\d[\d,]*)\s*Google\s*Flow\s*credits?\b/i,
+    /(\d[\d,]*)\s*Google\s*credits?\b/i,
     /(\d[\d,]*)\s*(?:google\s+flow\s+)?credits?\b/i,
     /credits?\s*[·•:\-–]?\s*(\d[\d,]*)\b/i,
     /(\d[\d,]*)\s*kredit/i
