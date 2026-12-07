@@ -1,15 +1,34 @@
-# FarmFlow landing page
+# FarmFlow Landing Page
 
-Static download site for Hostinger (or any static host).
+Static marketing site for Hostinger (or any static host). No build step required.
+
+## Files
+
+- `index.html` — Full landing page structure
+- `styles.css` — Premium styling with atmospheric gradients
+- `main.js` — Interactions (scroll reveal, tilt, tabs, FAQ, OS detection)
+- `assets/` — Brand assets (mark.svg, logo.png, logo.jpg)
 
 ## Deploy on Hostinger
 
-**Option A — use branch `landing` (files at repo root)**  
-In Hostinger Git / website settings, pick this repository and branch **`landing`**. Document root = `/` (or public_html).
+**Option A — branch `landing` (files at repo root)**  
+Set repository branch to **`landing`** with document root = `/`.
 
-**Option B — use branch `main`**  
-Point the site document root / public folder to **`/landing`**.
+**Option B — branch `main`**  
+Point the site document root to **`/landing`**.
 
-## Customize download URLs
+## Customize Download URLs
 
-Edit `index.html` and replace each platform `href` with your real release assets after you publish Windows `.exe`, macOS `.dmg`, and Linux `.AppImage` builds.
+All download buttons currently point to:
+```
+https://github.com/haikallfikrii/Flow-Workspace/releases/latest
+```
+
+Replace each platform `href` in `index.html` with direct asset URLs once you publish:
+- Windows: `.exe` from NSIS installer
+- macOS: `.dmg` (Universal or separate ARM/Intel)
+- Linux: `.AppImage` x64
+
+## Fonts
+
+Uses Google Fonts (Fraunces + Sora). No local font files needed.
