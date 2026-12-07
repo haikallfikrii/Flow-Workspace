@@ -161,6 +161,8 @@ export class GenerationEngine extends EventEmitter {
           ...(request.referenceImages?.length
             ? { referenceImagePaths: request.referenceImages.map((image) => image.path) }
             : {}),
+          ...(request.rejectContentHashes?.length ? { rejectContentHashes: request.rejectContentHashes } : {}),
+          ...(request.rejectMediaIds?.length ? { rejectMediaIds: request.rejectMediaIds } : {}),
           report,
           throwIfCancelled
         })

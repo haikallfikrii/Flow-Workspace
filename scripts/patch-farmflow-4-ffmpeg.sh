@@ -25,8 +25,8 @@ sleep 1
 echo "Installing patched app.asar…"
 cp "$ASAR_SRC" "$ASAR_DST"
 xattr -cr "$APP" || true
-/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0.6' "$APP/Contents/Info.plist" || true
-/usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1.0.6' "$APP/Contents/Info.plist" || true
+/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0.7' "$APP/Contents/Info.plist" || true
+/usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1.0.7' "$APP/Contents/Info.plist" || true
 
 echo "Opening FarmFlow 4…"
 open "$APP"

@@ -315,6 +315,14 @@ export interface GenerationRequest extends GenerationParams {
    * at a folder of shots that need to be assembled in order.
    */
   outputBasename?: string
+  /**
+   * Content hashes of shots already bound in this storyboard. Flow often leaves
+   * earlier takes on the page; download must refuse those bytes so this shot
+   * cannot steal a sibling's clip.
+   */
+  rejectContentHashes?: string[]
+  /** Flow media ids already bound to other shots in this storyboard. */
+  rejectMediaIds?: string[]
   /** Reference images to condition this shot on. */
   referenceImages?: AttachmentRef[]
   /** Already-imported files, as returned by the attachment picker. */

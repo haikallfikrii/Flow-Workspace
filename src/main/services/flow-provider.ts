@@ -124,8 +124,23 @@ export interface FlowRunOptions {
   referenceImagePaths?: string[]
   /** When set, brittle UI misses fall back to the planner LLM reading the tab. */
   agent?: UiAgentConfig | null
+  /** Refuse to save clips whose SHA-256 matches an earlier storyboard shot. */
+  rejectContentHashes?: string[]
+  /** Refuse to save clips whose Flow media id matches an earlier shot. */
+  rejectMediaIds?: string[]
   report: (stage: string, progress: number) => void
   throwIfCancelled: () => void
+}
+
+/** Thrown when every candidate was an earlier take — caller should keep waiting. */
+export class FlowDuplicateClipError extends Error {
+  readonly urls: string[]
+
+  constructor(urls: string[]) {
+    super('Flow surfaced a clip that already belongs to another shot — waiting for the new take.')
+    this.name = 'FlowDuplicateClipError'
+    this.urls = urls
+  }
 }
 
 export interface FlowRunResult {
@@ -160,6 +175,8 @@ export async function runFlowGeneration(options: FlowRunOptions): Promise<FlowRu
     outputBasename,
     referenceImagePaths,
     agent,
+    rejectContentHashes = [],
+    rejectMediaIds = [],
     report,
     throwIfCancelled
   } = options
@@ -197,10 +214,14 @@ export async function runFlowGeneration(options: FlowRunOptions): Promise<FlowRu
       throwIfCancelled()
     }
 
-    // Snapshot media already on the page (UI loops, earlier shots, icons) so we
-    // never treat them as *this* run's result.
-    const baselineMedia = new Set(await collectMediaCandidates(page, params.mode))
+    // Let lazy <video> currentSrc settle, then snapshot EVERYTHING already on
+    // the page — earlier storyboard takes, UI loops, icons — so we never treat
+    // them as *this* run's result when they later become newly playable.
+    await page.waitForTimeout(1500)
+    const baselineMedia = await snapshotPageMedia(page, params.mode)
     const networkVideos = watchNetworkVideos(page, baselineMedia)
+    const rejectHashes = new Set(rejectContentHashes.filter(Boolean))
+    const rejectIds = new Set(rejectMediaIds.filter(Boolean))
 
     try {
       report('Writing the prompt', 0.34)
@@ -211,30 +232,65 @@ export async function runFlowGeneration(options: FlowRunOptions): Promise<FlowRu
       // straight away, and there is nothing to wait for.
       await assertHasCredits(page)
 
-      report('Flow is generating', 0.42)
-      const mediaUrls = await waitForResults(page, params, {
-        throwIfCancelled,
-        report,
-        excludeUrls: baselineMedia,
-        networkVideos
-      })
+      const submittedAt = Date.now()
+      const deadline = submittedAt + GENERATION_TIMEOUT_MS
 
-      report('Downloading results', 0.88)
-      const outputs = await downloadResults({
-        page,
-        mediaUrls,
-        outputDirectory,
-        params,
-        basename: outputBasename ?? generationId
-      })
+      // Keep waiting when downloads only yield earlier takes — common when Flow
+      // leaves the previous shot on screen with a fresh CDN/blob URL.
+      while (Date.now() < deadline) {
+        throwIfCancelled()
+        report('Flow is generating', 0.42)
 
-      return { outputs, projectUrl: page.url() }
+        const mediaUrls = await waitForResults(page, params, {
+          throwIfCancelled,
+          report,
+          excludeUrls: baselineMedia,
+          networkVideos,
+          submittedAt,
+          deadline
+        })
+
+        report('Downloading results', 0.88)
+        try {
+          const outputs = await downloadResults({
+            page,
+            mediaUrls,
+            outputDirectory,
+            params,
+            basename: outputBasename ?? generationId,
+            rejectContentHashes: rejectHashes,
+            rejectMediaIds: rejectIds
+          })
+          return { outputs, projectUrl: page.url() }
+        } catch (error) {
+          if (!(error instanceof FlowDuplicateClipError)) throw error
+          for (const url of error.urls) baselineMedia.add(url)
+          report('Skipped an earlier shot’s clip — waiting for the new take', 0.7)
+          await page.waitForTimeout(POLL_MS)
+        }
+      }
+
+      throw new FlowUiError(
+        'Flow did not produce a new clip distinct from earlier shots within 12 minutes. Clear & re-render, or Recover after the take appears in Flow.'
+      )
     } finally {
       networkVideos.dispose()
     }
   } finally {
     await page.close().catch(() => undefined)
   }
+}
+
+/** Candidates + playable video URLs currently on the page (pre-submit baseline). */
+async function snapshotPageMedia(page: Page, mode: GenerationParams['mode']): Promise<Set<string>> {
+  const urls = new Set<string>([
+    ...(await collectMediaCandidates(page, mode)),
+    ...(mode === 'video' ? await collectPlayableVideoUrls(page) : [])
+  ])
+  for (const url of [...urls]) {
+    if (looksLikeUiAssetUrl(url)) urls.delete(url)
+  }
+  return urls
 }
 
 /** Any clickable carrying this text, whatever element Flow built it from. */
@@ -631,13 +687,17 @@ async function waitForResults(
     /** Media already present before this prompt was submitted. */
     excludeUrls: Set<string>
     networkVideos: NetworkVideoWatch
+    submittedAt: number
+    deadline: number
   }
 ): Promise<string[]> {
-  const deadline = Date.now() + GENERATION_TIMEOUT_MS
+  const deadline = hooks.deadline
   let lastRefresh = Date.now()
   let emptyStreak = 0
-  // Return extras so download can skip CORS-blocked / UI decoys.
-  const candidateBudget = Math.max(params.outputCount * 4, 8)
+  // Return extras so download can skip CORS-blocked / UI decoys / duplicate takes.
+  const candidateBudget = Math.max(params.outputCount * 6, 12)
+  /** For video, prefer network-captured URLs for the first ~90s after submit. */
+  const networkPreferUntil = hooks.submittedAt + 90_000
 
   while (Date.now() < deadline) {
     hooks.throwIfCancelled()
@@ -655,8 +715,12 @@ async function waitForResults(
       throw new FlowCreditsExhaustedError(sentence?.slice(0, 160))
     }
 
+    const networkFresh = hooks.networkVideos
+      .urls()
+      .filter((url) => !hooks.excludeUrls.has(url) && !looksLikeUiAssetUrl(url))
+
     const fresh = (await collectMediaCandidates(page, params.mode))
-      .concat(hooks.networkVideos.urls())
+      .concat(networkFresh)
       .filter((url) => !hooks.excludeUrls.has(url))
       .filter((url) => !looksLikeUiAssetUrl(url))
 
@@ -665,16 +729,30 @@ async function waitForResults(
       .filter((url) => !hooks.excludeUrls.has(url))
       .filter((url) => !looksLikeUiAssetUrl(url))
 
-    const pooled = rankMediaUrls([...new Set([...hooks.networkVideos.urls(), ...ready, ...playable, ...fresh])], params).filter(
-      (url) => !hooks.excludeUrls.has(url) && !looksLikeUiAssetUrl(url)
-    )
+    const networkSet = new Set(networkFresh)
+    const pooled = rankMediaUrls(
+      [...new Set([...networkFresh, ...ready, ...playable, ...fresh])],
+      params,
+      networkSet
+    ).filter((url) => !hooks.excludeUrls.has(url) && !looksLikeUiAssetUrl(url))
 
     // Prefer network-captured https clips + playable videos; don't require the
     // fragile in-page ranged probe to succeed (CORS often blocks it).
-    const usable =
+    let usable =
       params.mode === 'video'
         ? pooled.filter((url) => url.startsWith('blob:') || /^https?:/i.test(url) || playable.includes(url))
         : pooled
+
+    // Early after submit: only trust network-captured responses. DOM playable
+    // often still points at the previous take with a new blob URL.
+    if (params.mode === 'video' && Date.now() < networkPreferUntil && networkFresh.length > 0) {
+      usable = usable.filter((url) => networkSet.has(url) || url.startsWith('blob:'))
+      if (networkFresh.length >= params.outputCount) {
+        usable = rankMediaUrls(networkFresh, params, networkSet)
+      }
+    } else if (params.mode === 'video' && Date.now() < networkPreferUntil && networkFresh.length === 0) {
+      usable = []
+    }
 
     if (usable.length >= params.outputCount) {
       return usable.slice(0, candidateBudget)
@@ -682,10 +760,10 @@ async function waitForResults(
 
     emptyStreak = usable.length === 0 ? emptyStreak + 1 : 0
 
-    const elapsed = GENERATION_TIMEOUT_MS - (deadline - Date.now())
+    const elapsed = Date.now() - hooks.submittedAt
     const waited = formatWait(elapsed)
     hooks.report(
-      usable.length > 0
+      usable.length > 0 || networkFresh.length > 0
         ? `New Flow clip detected — preparing download (${waited})`
         : `Flow is rendering — ${waited} elapsed`,
       Math.min(0.85, 0.42 + (elapsed / GENERATION_TIMEOUT_MS) * 0.43)
@@ -700,6 +778,11 @@ async function waitForResults(
       emptyStreak = 0
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => undefined)
       await page.waitForTimeout(6000)
+      // After reload, old takes get new CDN/blob URLs — fold the current page
+      // media back into the exclude set so we don't download yesterday's take.
+      for (const url of await snapshotPageMedia(page, params.mode)) {
+        hooks.excludeUrls.add(url)
+      }
     }
   }
 
@@ -754,14 +837,18 @@ export function looksLikeUiAssetUrl(url: string): boolean {
   )
 }
 
-/** Prefer fresher, larger-looking generation URLs over leftover UI loops. */
-function rankMediaUrls(urls: string[], params: GenerationParams): string[] {
-  return [...urls].sort((left, right) => scoreMediaUrl(right, params) - scoreMediaUrl(left, params))
+/** Prefer network-captured + fresher generation URLs over leftover UI loops. */
+function rankMediaUrls(urls: string[], params: GenerationParams, networkUrls?: Set<string>): string[] {
+  return [...urls].sort(
+    (left, right) =>
+      scoreMediaUrl(right, params, networkUrls) - scoreMediaUrl(left, params, networkUrls)
+  )
 }
 
-function scoreMediaUrl(url: string, params: GenerationParams): number {
+function scoreMediaUrl(url: string, params: GenerationParams, networkUrls?: Set<string>): number {
   let score = 0
-  if (url.startsWith('blob:')) score += 50
+  if (networkUrls?.has(url)) score += 80
+  if (url.startsWith('blob:')) score += 40
   if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) score += 20
   if (/googleusercontent|storage\.googleapis|\/video\//i.test(url)) score += 15
   if (params.mode === 'video' && /image|thumb|poster|png|jpg/i.test(url)) score -= 40
@@ -1015,18 +1102,42 @@ async function downloadResults(args: {
   outputDirectory: string
   params: GenerationParams
   basename: string
+  rejectContentHashes?: Set<string>
+  rejectMediaIds?: Set<string>
 }): Promise<GenerationOutput[]> {
   const { page, mediaUrls, outputDirectory, params, basename } = args
+  const rejectHashes = args.rejectContentHashes ?? new Set<string>()
+  const rejectIds = args.rejectMediaIds ?? new Set<string>()
   await mkdir(outputDirectory, { recursive: true })
 
   const extension = params.mode === 'video' ? 'mp4' : 'png'
   const outputs: GenerationOutput[] = []
   const failures: string[] = []
+  const duplicateUrls: string[] = []
 
   const trySave = async (buffer: Buffer, sourceUrl: string | null, sourceLabel: string): Promise<boolean> => {
     const valid = params.mode === 'video' ? isLikelyVideoBuffer(buffer) : isLikelyImageBuffer(buffer)
     if (!valid) {
       failures.push(`${sourceLabel} (${buffer.byteLength} bytes — rejected as UI/asset)`)
+      return false
+    }
+
+    const identity = identityForOutput({
+      path: join(outputDirectory, `${basename}.${extension}`),
+      url: '',
+      kind: params.mode,
+      buffer,
+      sourceUrl
+    })
+
+    if (identity.contentHash && rejectHashes.has(identity.contentHash)) {
+      if (sourceUrl) duplicateUrls.push(sourceUrl)
+      failures.push(`${sourceLabel} — matches an earlier storyboard shot (same bytes)`)
+      return false
+    }
+    if (identity.mediaId && rejectIds.has(identity.mediaId)) {
+      if (sourceUrl) duplicateUrls.push(sourceUrl)
+      failures.push(`${sourceLabel} — matches an earlier Flow media id`)
       return false
     }
 
@@ -1069,7 +1180,7 @@ async function downloadResults(args: {
     }
   }
 
-  if (outputs.length < params.outputCount && params.mode === 'video') {
+  if (outputs.length < params.outputCount && params.mode === 'video' && duplicateUrls.length === 0) {
     try {
       const viaUi = await downloadViaFlowUi(page)
       if (viaUi) await trySave(viaUi, null, 'Flow UI download button')
@@ -1079,6 +1190,7 @@ async function downloadResults(args: {
   }
 
   if (outputs.length === 0) {
+    if (duplicateUrls.length > 0) throw new FlowDuplicateClipError([...new Set(duplicateUrls)])
     throw new FlowUiError(
       'Flow finished but no real shot media could be downloaded (UI background/icons were ignored).',
       failures.slice(0, 6)

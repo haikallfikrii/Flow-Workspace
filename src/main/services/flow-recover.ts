@@ -291,8 +291,9 @@ async function collectClipsFromAccount(args: {
         const contentHash = hashBuffer(buffer)
         const mediaId = extractMediaId(url) ?? `sha256:${contentHash.slice(0, 24)}`
         // Deduplicate identical files across profiles (same clip / same decoy).
+        // Hash / media id only — same byte length is common across different takes.
         const duplicate = collected.some(
-          (clip) => clip.contentHash === contentHash || clip.mediaId === mediaId || clip.bytes === buffer.byteLength
+          (clip) => clip.contentHash === contentHash || clip.mediaId === mediaId
         )
         if (duplicate) continue
 
@@ -415,11 +416,13 @@ async function assignClipsWithPlanner(args: {
           'Return ONLY JSON: {"assignments":[{"sceneId":"...","clipIndex":0}]}',
           'Rules:',
           '- Use each clipIndex at most once.',
+          '- Use each sceneId at most once.',
           '- Prefer storyboard order when content is ambiguous.',
           '- Match by title/prompt meaning when possible.',
           '- Prefer clip duration close to the shot durationSeconds when known.',
           '- accountName is metadata only — do not refuse a good match because of which profile produced it.',
-          '- Only assign scenes listed as needing media.'
+          '- Only assign scenes listed as needing media.',
+          '- Never assign the same clip to two scenes.'
         ].join('\n')
       },
       {
@@ -470,14 +473,30 @@ async function assignClipsWithPlanner(args: {
   const sceneIds = new Set(args.scenes.map((scene) => scene.id))
   const clipIndexes = new Set(args.clips.map((clip) => clip.index))
   const usedClips = new Set<number>()
+  const usedScenes = new Set<string>()
   const assignments: { sceneId: string; clipIndex: number }[] = []
 
   for (const entry of parsed.assignments ?? []) {
     const sceneId = typeof entry.sceneId === 'string' ? entry.sceneId : ''
     const clipIndex = typeof entry.clipIndex === 'number' ? entry.clipIndex : Number(entry.clipIndex)
-    if (!sceneIds.has(sceneId) || !clipIndexes.has(clipIndex) || usedClips.has(clipIndex)) continue
+    if (!sceneIds.has(sceneId) || !clipIndexes.has(clipIndex)) continue
+    if (usedClips.has(clipIndex) || usedScenes.has(sceneId)) continue
     usedClips.add(clipIndex)
+    usedScenes.add(sceneId)
     assignments.push({ sceneId, clipIndex })
+  }
+
+  // Fill gaps in storyboard order with leftover clips so under-assignment
+  // from the planner does not leave finished Flow takes stranded.
+  const assignedScenes = new Set(assignments.map((item) => item.sceneId))
+  const assignedClips = new Set(assignments.map((item) => item.clipIndex))
+  for (const scene of args.scenes) {
+    if (assignedScenes.has(scene.id)) continue
+    const nextClip = args.clips.find((clip) => !assignedClips.has(clip.index))
+    if (!nextClip) break
+    assignedScenes.add(scene.id)
+    assignedClips.add(nextClip.index)
+    assignments.push({ sceneId: scene.id, clipIndex: nextClip.index })
   }
 
   if (assignments.length === 0) throw new FlowRecoverError('Planner produced no usable assignments.')

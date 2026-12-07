@@ -280,6 +280,10 @@ export class RenderQueue extends EventEmitter {
       ...this.continuityReferences(plan, index)
     ])
 
+    // Hashes/ids of sibling shots already on disk — Flow leaves those takes on
+    // the page and we must not download them as *this* shot's result.
+    const fingerprints = this.siblingClipFingerprints(plan, scene.id)
+
     const generation = await this.deps.engine.run({
       request: {
         projectId: job.projectId,
@@ -294,7 +298,9 @@ export class RenderQueue extends EventEmitter {
         durationSeconds: scene.durationSeconds,
         outputCount: 1,
         outputBasename: sceneBasename(index, scene.title),
-        referenceImages: references
+        referenceImages: references,
+        rejectContentHashes: fingerprints.hashes,
+        rejectMediaIds: fingerprints.mediaIds
       },
       account,
       attachments: [],
@@ -315,6 +321,21 @@ export class RenderQueue extends EventEmitter {
     this.emit('generation', generation)
 
     if (generation.status === 'completed') {
+      const hash = generation.contentHash ?? generation.outputs[0]?.contentHash
+      const mediaId = generation.mediaId ?? generation.outputs[0]?.mediaId
+      if (
+        (hash && fingerprints.hashes.includes(hash)) ||
+        (mediaId && fingerprints.mediaIds.includes(mediaId))
+      ) {
+        generation.status = 'failed'
+        generation.error =
+          'Flow returned a clip that already belongs to another shot — refusing to bind a duplicate. Clear & re-render this shot.'
+        generation.failureKind = 'other'
+        await this.deps.store.upsertGeneration(generation)
+        await this.handleFailure(jobId, account, generation)
+        return
+      }
+
       // Stamp the exact clip identity onto the scene so Join cannot pick up a
       // different file that happens to sit in the outputs folder.
       await this.setSceneStatus(plan.id, scene.id, {
@@ -443,6 +464,27 @@ export class RenderQueue extends EventEmitter {
     }
 
     return []
+  }
+
+  /** Content hashes / Flow media ids already stamped on other shots. */
+  private siblingClipFingerprints(
+    plan: ScenePlan,
+    exceptSceneId: string
+  ): { hashes: string[]; mediaIds: string[] } {
+    const hashes: string[] = []
+    const mediaIds: string[] = []
+
+    for (const scene of plan.scenes) {
+      if (scene.id === exceptSceneId) continue
+      const generation = scene.generationId ? this.deps.store.findGeneration(scene.generationId) : undefined
+      const hash =
+        scene.clipBinding?.contentHash ?? generation?.contentHash ?? generation?.outputs[0]?.contentHash
+      const mediaId = scene.clipBinding?.mediaId ?? generation?.mediaId ?? generation?.outputs[0]?.mediaId
+      if (hash) hashes.push(hash)
+      if (mediaId) mediaIds.push(mediaId)
+    }
+
+    return { hashes, mediaIds }
   }
 
   private async setSceneStatus(planId: string, sceneId: string, patch: Partial<Scene>): Promise<void> {
