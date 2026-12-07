@@ -155,13 +155,30 @@ export function resolveSceneClip(
   return { path: boundPath, binding, sceneTitle: scene.title }
 }
 
-/** Detects two shots claiming the same media id / hash / path. */
+export interface ClipBindingConflict {
+  kind: 'path' | 'hash' | 'mediaId'
+  left: string
+  right: string
+  detail?: string
+}
+
+/**
+ * Validates clip bindings before join.
+ *
+ * Same on-disk path is a hard error (true swap). Identical content/hash across
+ * different files is only a warning — Recover/render can legitimately (or by
+ * mistake) stamp the same Flow take onto two rows, and blocking join forever
+ * is worse than a duplicated beat the user can Clear + re-render.
+ */
 export function assertUniqueClipBindings(
-  clips: { path: string; binding: ClipBinding; sceneTitle: string }[]
-): void {
+  clips: { path: string; binding: ClipBinding; sceneTitle: string }[],
+  options?: { allowDuplicateContent?: boolean }
+): { warnings: string[] } {
+  const allowDuplicateContent = options?.allowDuplicateContent !== false
   const byPath = new Map<string, string>()
   const byHash = new Map<string, string>()
   const byMedia = new Map<string, string>()
+  const warnings: string[] = []
 
   for (const clip of clips) {
     const priorPath = byPath.get(clip.path)
@@ -175,21 +192,27 @@ export function assertUniqueClipBindings(
     if (clip.binding.contentHash) {
       const prior = byHash.get(clip.binding.contentHash)
       if (prior) {
-        throw new Error(
-          `Shots “${prior}” and “${clip.sceneTitle}” share the same video hash — join refused to avoid a duplicated/swapped clip.`
-        )
+        const message = `Shots “${prior}” and “${clip.sceneTitle}” share the same video bytes — the joined cut will repeat that take. Clear & re-render one of them if that was accidental.`
+        if (!allowDuplicateContent) throw new Error(message)
+        warnings.push(message)
+      } else {
+        byHash.set(clip.binding.contentHash, clip.sceneTitle)
       }
-      byHash.set(clip.binding.contentHash, clip.sceneTitle)
     }
 
     if (clip.binding.mediaId) {
       const prior = byMedia.get(clip.binding.mediaId)
       if (prior) {
-        throw new Error(
-          `Shots “${prior}” and “${clip.sceneTitle}” share the same Flow media id (${clip.binding.mediaId}) — join refused.`
-        )
+        const message = `Shots “${prior}” and “${clip.sceneTitle}” share Flow media id ${clip.binding.mediaId}.`
+        if (!allowDuplicateContent) throw new Error(message)
+        if (!warnings.some((item) => item.includes(clip.sceneTitle) && item.includes(prior))) {
+          warnings.push(message)
+        }
+      } else {
+        byMedia.set(clip.binding.mediaId, clip.sceneTitle)
       }
-      byMedia.set(clip.binding.mediaId, clip.sceneTitle)
     }
   }
+
+  return { warnings }
 }

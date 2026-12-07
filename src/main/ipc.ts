@@ -351,14 +351,21 @@ export function registerIpc({ store, profiles, engine, queue }: RegisterOptions)
     // Storyboard order is the edit order. Each shot resolves through its
     // clipBinding / generationId + content hash so a swapped file cannot sneak in.
     const resolved: { path: string; binding: ClipBinding; sceneTitle: string }[] = []
+    let bindingWarnings: string[] = []
     try {
       for (const scene of plan.scenes) {
         const clip = resolveSceneClip(scene, (id) => store.findGeneration(id))
         if (clip) resolved.push(clip)
       }
-      assertUniqueClipBindings(resolved)
+      // Duplicate content is allowed (with warnings) so Recover mistakes don't
+      // permanently block Join — same path still hard-fails.
+      bindingWarnings = assertUniqueClipBindings(resolved).warnings
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error), 'INVALID_INPUT')
+    }
+
+    if (bindingWarnings.length > 0) {
+      console.warn('[stitch]', bindingWarnings.join(' · '))
     }
 
     const clips = resolved.map((item) => item.path)
