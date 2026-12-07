@@ -97,18 +97,21 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "artifactName": "FarmFlow-Setup-${version}.${ext}"
     },
     "mac": {
       "target": [
         "dmg"
       ],
+      "artifactName": "FarmFlow-${version}-${arch}.${ext}",
       "category": "public.app-category.graphics-design"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
+      "artifactName": "FarmFlow-${version}.${ext}",
       "category": "Graphics"
     }
   }
