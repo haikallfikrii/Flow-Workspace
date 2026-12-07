@@ -1,34 +1,14 @@
-# FarmFlow Landing Page
+# FarmFlow landing
 
-Static marketing site for Hostinger (or any static host). No build step required.
+Visual system reverse-engineered from [openfilm.dev](https://openfilm.dev/):
 
-## Files
+- **Fonts:** Inter (variable 400–700) + JetBrains Mono (400/500)
+- **Tokens:** `--bg #0f0f11`, `--text #ededef`, `--muted #a3a3ad`, `--accent #ff5a1f`, `--radius 12px`, `--col 1200px`, …
+- **Type scale:** `h1 clamp(38px, 6.2vw, 68px) / weight 650 / tracking -0.04em`
+- **Chrome:** sticky header 64px, `backdrop-filter: saturate(1.4) blur(12px)`, buttons height 44–48px radius 10px
+- **Layout:** centered hero → command + downloads → screen → split features → showcase tabs → FAQ → star → footer
 
-- `index.html` — Full landing page structure
-- `styles.css` — Premium styling with atmospheric gradients
-- `main.js` — Interactions (scroll reveal, tilt, tabs, FAQ, OS detection)
-- `assets/` — Brand assets (mark.svg, logo.png, logo.jpg)
+## Hostinger
 
-## Deploy on Hostinger
-
-**Option A — branch `landing` (files at repo root)**  
-Set repository branch to **`landing`** with document root = `/`.
-
-**Option B — branch `main`**  
-Point the site document root to **`/landing`**.
-
-## Customize Download URLs
-
-All download buttons currently point to:
-```
-https://github.com/haikallfikrii/Flow-Workspace/releases/latest
-```
-
-Replace each platform `href` in `index.html` with direct asset URLs once you publish:
-- Windows: `.exe` from NSIS installer
-- macOS: `.dmg` (Universal or separate ARM/Intel)
-- Linux: `.AppImage` x64
-
-## Fonts
-
-Uses Google Fonts (Fraunces + Sora). No local font files needed.
+- Branch **`landing`** → document root `/`
+- Or branch **`main`** → public folder `/landing`

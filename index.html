@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FarmFlow — Desktop studio for Flow video</title>
+    <title>FarmFlow | Desktop studio for Google Flow video</title>
     <meta
       name="description"
-      content="FarmFlow turns briefs into storyboarded videos with multi-account Google Flow rendering. Download for Windows, macOS, and Linux."
+      content="FarmFlow storyboards your brief, renders across Google Flow accounts when credits run out, and joins shots into one finished video."
     />
     <meta property="og:title" content="FarmFlow" />
     <meta
       property="og:description"
-      content="Plan shots. Render across accounts. Join into one film. Desktop app for Windows, Mac, and Linux."
+      content="Plan shots. Render across accounts. Join into one film. Download for Mac, Windows, and Linux."
     />
     <meta property="og:type" content="website" />
     <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
@@ -19,462 +19,376 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Sora:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
+    <script>
+      // Match OpenFilm: apply theme + OS before paint
+      (function () {
+        try {
+          var t = localStorage.getItem('ff-theme')
+          if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
+          var ua = navigator.userAgent || ''
+          var os = /Win/.test(ua) ? 'win' : /Mac|iPhone|iPad|iPod/.test(ua) ? 'mac' : /Linux|Android/.test(ua) ? 'linux' : 'mac'
+          document.documentElement.setAttribute('data-os', os)
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
-    <div class="atmosphere" aria-hidden="true">
-      <div class="glow glow-1"></div>
-      <div class="glow glow-2"></div>
-      <div class="glow glow-3"></div>
-    </div>
-    <div class="grain" aria-hidden="true"></div>
-
-    <header class="site-header">
-      <a class="brand" href="#" aria-label="FarmFlow home">
-        <img src="./assets/mark.svg" alt="" width="32" height="32" />
-        <span>FarmFlow</span>
-      </a>
-      <nav class="nav" aria-label="Main navigation">
-        <a href="#features">Features</a>
-        <a href="#use-cases">Use Cases</a>
-        <a href="#faq">FAQ</a>
-      </nav>
-      <a
-        class="btn btn-github"
-        href="https://github.com/haikallfikrii/Flow-Workspace"
-        target="_blank"
-        rel="noopener"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.342-3.369-1.342-.454-1.155-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.831.092-.646.35-1.086.636-1.336-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0112 6.836c.85.004 1.705.114 2.504.336 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.163 22 16.418 22 12c0-5.523-4.477-10-10-10z"/>
-        </svg>
-        <span>GitHub</span>
-      </a>
+    <header class="top" id="topbar">
+      <div class="wrap">
+        <a class="logo" href="./">
+          <img src="./assets/mark.svg" alt="" width="24" height="24" />
+          FarmFlow
+        </a>
+        <nav aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#make">Examples</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">Community</a>
+        </nav>
+        <div class="end">
+          <button class="icon-btn" type="button" data-theme-toggle aria-label="Theme" title="Theme">
+            <svg data-icon="light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+            </svg>
+            <svg data-icon="dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"></path>
+            </svg>
+          </button>
+          <a class="quiet stars" href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+              ></path>
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+      </div>
     </header>
 
     <main>
-      <!-- HERO -->
-      <section class="hero" id="top">
-        <div class="hero-content">
-          <h1 class="hero-title reveal">
-            <span class="sr-only">FarmFlow</span>
-            <span class="wordmark" aria-hidden="true">FarmFlow</span>
-          </h1>
-          <p class="hero-tagline reveal delay-1">
-            Desktop studio that storyboards your brief, renders across Google Flow accounts, and joins everything into one finished video.
+      <section class="hero">
+        <div class="wrap">
+          <h1>The desktop studio for Flow video</h1>
+          <p class="sub">
+            Turns a brief into a storyboard, renders across your Google Flow accounts when credits run out, and joins every
+            shot into one finished film.
           </p>
 
-          <div class="hero-chips reveal delay-2">
-            <span class="chip">Storyboard</span>
-            <span class="chip-arrow" aria-hidden="true">&rarr;</span>
-            <span class="chip">Render</span>
-            <span class="chip-arrow" aria-hidden="true">&rarr;</span>
-            <span class="chip">Join</span>
-          </div>
-
-          <div class="hero-actions reveal delay-3">
-            <a
-              class="btn btn-star"
-              href="https://github.com/haikallfikrii/Flow-Workspace"
-              target="_blank"
-              rel="noopener"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-              </svg>
-              Star on GitHub
-            </a>
-            <a
-              class="btn btn-download"
-              data-os="mac"
-              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
-              rel="noopener"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M16.2 13.3c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.9-3.5.9s-1.8-.8-3-.8c-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.3 3 2.3s1.7-.8 3.2-.8 1.9.8 3.2.8 2.1-1.1 2.9-2.2c.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.5-1-2.5-3.8ZM14.4 5.4c.7-.9 1.2-2.1 1.1-3.4-1 .1-2.3.7-3 1.6-.7.8-1.3 2.1-1.1 3.3 1.2.1 2.3-.6 3-1.5Z"/>
-              </svg>
-              Download Mac
-            </a>
-            <a
-              class="btn btn-download"
-              data-os="windows"
-              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
-              rel="noopener"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M3 5.5 10.5 4.4v6.7H3Zm0 13 7.5 1.1v-6.8H3Zm8.3 1.2L21 21V13.2h-9.7Zm0-14.4V11H21V3Z"/>
-              </svg>
-              Download Windows
-            </a>
-            <a
-              class="btn btn-download"
-              data-os="linux"
-              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
-              rel="noopener"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12.1 2c-.7 0-2.3.3-2.3 2.5 0 1.5.5 2.7.8 3.5-.9.4-3.1 1.5-3.1 4.4 0 2.9 1.8 4.4 3.5 5.1-.1.4-.3 1.2-.3 1.6 0 .9.5 1.4 1.2 1.4.6 0 1-.3 1.3-.3s.7.3 1.3.3c.7 0 1.2-.5 1.2-1.4 0-.5-.2-1.3-.3-1.7 1.7-.8 3.4-2.3 3.4-5.2 0-2.8-2.1-4-3.1-4.3.3-.9.8-2.1.8-3.5C16 2.3 14.4 2 13.7 2h-1.6Z"/>
-              </svg>
-              Download Linux
-            </a>
-          </div>
-        </div>
-
-        <div class="hero-stage reveal delay-2">
-          <div class="stage-window" data-tilt>
-            <div class="stage-titlebar">
-              <div class="traffic-lights" aria-hidden="true">
-                <span class="dot red"></span>
-                <span class="dot yellow"></span>
-                <span class="dot green"></span>
+          <div class="actions">
+            <div class="cmd" data-cmd>
+              <button class="pick" type="button" aria-haspopup="menu" aria-expanded="false">
+                <span data-label>Build</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6"></path>
+                </svg>
+              </button>
+              <code data-show>npm run dist:mac</code>
+              <button class="copy" type="button" aria-label="Copy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="12" height="12" rx="2"></rect>
+                  <path d="M5 15V5a2 2 0 0 1 2-2h10"></path>
+                </svg>
+              </button>
+              <div class="menu" role="menu">
+                <button role="menuitemradio" aria-checked="true" data-label="Build" data-cmd="npm run dist:mac">
+                  <b>Build</b><small>npm run dist:mac</small><span class="ck">✓</span>
+                </button>
+                <button role="menuitemradio" aria-checked="false" data-label="Windows" data-cmd="npm run dist:win">
+                  <b>Windows</b><small>npm run dist:win</small><span class="ck">✓</span>
+                </button>
+                <button role="menuitemradio" aria-checked="false" data-label="Linux" data-cmd="npm run dist:linux">
+                  <b>Linux</b><small>npm run dist:linux</small><span class="ck">✓</span>
+                </button>
+                <button role="menuitemradio" aria-checked="false" data-label="Dev" data-cmd="npm run dev">
+                  <b>Dev</b><small>npm run dev</small><span class="ck">✓</span>
+                </button>
               </div>
-              <span class="stage-title">FarmFlow</span>
             </div>
-            <div class="stage-content">
-              <div class="stage-sidebar">
-                <div class="sidebar-section">
-                  <span class="sidebar-label">Shots</span>
+
+            <a class="btn" href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+                ></path>
+              </svg>
+              <span>Star on GitHub</span>
+            </a>
+
+            <a
+              class="btn dl-mac"
+              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
+              data-download="mac"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.79-3.33-1.81-1.42-.14-2.77.84-3.49.84-.72 0-1.83-.82-3.01-.8-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.2.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.59-.75 2.99-.75 1.39 0 1.79.75 3.01.72 1.24-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.69ZM14.07 5.85c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.78-.97 2.83 1.02.08 2.07-.52 2.71-1.29Z"
+                ></path>
+              </svg>
+              <span>Download for Mac</span>
+            </a>
+
+            <a
+              class="btn dl-win"
+              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
+              data-download="win"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 5.1 10.4 4v7.1H3V5.1Zm8.4-1.2L21 2.5v8.6h-9.6V3.9ZM3 12.9h7.4V20L3 18.9v-6Zm8.4 0H21v8.6l-9.6-1.4v-7.2Z"></path>
+              </svg>
+              <span>Download for Windows</span>
+            </a>
+
+            <a
+              class="btn"
+              href="https://github.com/haikallfikrii/Flow-Workspace/releases/latest"
+              data-download="linux"
+              data-os-only="linux"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M12.5 2c-.8 0-2.5.4-2.5 2.7 0 1.6.6 2.9.9 3.8-1 .4-3.4 1.6-3.4 4.7 0 3.1 2 4.7 3.8 5.4-.1.4-.3 1.3-.3 1.7 0 1 .5 1.5 1.3 1.5.6 0 1.1-.3 1.4-.3.3 0 .8.3 1.4.3.8 0 1.3-.5 1.3-1.5 0-.5-.2-1.4-.3-1.8 1.8-.8 3.7-2.4 3.7-5.5 0-3-2.3-4.3-3.4-4.6.3-1 .9-2.3.9-3.8C16.7 2.4 15 2 14.2 2h-1.7Zm-2.8 15.2c-.7-.2-1.7-1.1-1.7-2.8 0-1.8 1.2-2.6 1.9-2.9.6 1.6 1.5 2.8 2.6 3.4-.9.5-1.9 1-2.8 2.3Zm5.8 0c-1-1.2-1.9-1.7-2.7-2.1 1-.6 2-1.8 2.6-3.5.8.3 1.9 1.2 1.9 3 0 1.7-1.2 2.5-1.8 2.6Z"
+                ></path>
+              </svg>
+              <span>Download for Linux</span>
+            </a>
+          </div>
+
+          <div class="screen">
+            <div class="screen-mock" aria-hidden="true">
+              <div class="chrome"><i></i><i></i><i></i><b>FarmFlow</b></div>
+              <div class="body">
+                <div class="rail"><span></span><span class="on"></span><span></span><span></span></div>
+                <div class="board">
+                  <div class="shot"><em>01</em><strong>Empty classroom morning</strong><small>8s · queued</small><div class="meter"><i style="--w:18%"></i></div></div>
+                  <div class="shot live"><em>02</em><strong>Rafi feels sad</strong><small>8s · rendering on Personal</small><div class="meter"><i style="--w:62%"></i></div></div>
+                  <div class="shot"><em>03</em><strong>Nina arrives smiling</strong><small>8s · done</small><div class="meter"><i style="--w:100%"></i></div></div>
+                  <div class="shot"><em>04</em><strong>Reading together happily</strong><small>8s · done</small><div class="meter"><i style="--w:100%"></i></div></div>
                 </div>
-                <div class="sidebar-item active">
-                  <span class="shot-num">01</span>
-                  <span class="shot-status done"></span>
-                </div>
-                <div class="sidebar-item">
-                  <span class="shot-num">02</span>
-                  <span class="shot-status done"></span>
-                </div>
-                <div class="sidebar-item rendering">
-                  <span class="shot-num">03</span>
-                  <span class="shot-status rendering"></span>
-                </div>
-                <div class="sidebar-item">
-                  <span class="shot-num">04</span>
-                  <span class="shot-status queued"></span>
-                </div>
-              </div>
-              <div class="stage-main">
-                <div class="shot-preview">
-                  <div class="preview-placeholder">
-                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                      <rect x="3" y="3" width="18" height="18" rx="2"/>
-                      <circle cx="8.5" cy="8.5" r="1.5"/>
-                      <path d="M21 15l-5-5L5 21"/>
-                    </svg>
-                  </div>
-                </div>
-                <div class="shot-details">
-                  <div class="detail-row">
-                    <span class="detail-label">Prompt</span>
-                    <span class="detail-value">"Nina arrives at school with flowers"</span>
-                  </div>
-                  <div class="detail-row">
-                    <span class="detail-label">Duration</span>
-                    <span class="detail-value">8 seconds</span>
-                  </div>
-                  <div class="detail-row">
-                    <span class="detail-label">Account</span>
-                    <span class="detail-value account-badge">user2@gmail.com</span>
-                  </div>
-                  <div class="progress-bar">
-                    <div class="progress-fill" style="--progress: 68%"></div>
-                  </div>
-                  <span class="progress-label">Rendering on Flow...</span>
+                <div class="sidepanel">
+                  <p>Render on</p>
+                  <div class="pill"><b>●</b> Personal</div>
+                  <div class="pill"><b>●</b> Client 1</div>
+                  <p>Credit failover keeps the same prompt when a profile runs out.</p>
                 </div>
               </div>
             </div>
+            <button class="watch" type="button" data-scroll-features>
+              <svg viewBox="0 0 28 20" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  fill-rule="evenodd"
+                  d="M27.4 3.1A3.5 3.5 0 0 0 24.9.6C22.7 0 14 0 14 0S5.3 0 3.1.6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9a3.5 3.5 0 0 0 2.5 2.5C5.3 20 14 20 14 20s8.7 0 10.9-.6a3.5 3.5 0 0 0 2.5-2.5c.6-2.2.6-6.9.6-6.9s0-4.7-.6-6.9ZM11.2 14.3V5.7L18.5 10l-7.3 4.3Z"
+                ></path>
+              </svg>
+              <span>See how it works</span>
+              <small>scroll</small>
+            </button>
           </div>
         </div>
       </section>
 
-      <!-- WHAT IS FARMFLOW -->
-      <section class="what-is" id="features">
-        <div class="section-intro reveal">
-          <h2>What is FarmFlow?</h2>
-          <p>
-            A desktop app for rendering videos through Google Flow. Write a brief, plan your shots, and let FarmFlow handle the rest — including credit failover across multiple accounts.
-          </p>
+      <section class="section" id="features">
+        <div class="wrap split">
+          <div class="side">
+            <h2>What is FarmFlow?</h2>
+            <p class="lede">
+              A desktop workspace that drives Google Flow with your own accounts: plan shots, render in parallel, recover
+              finished clips, and join them in storyboard order.
+            </p>
+            <a class="more" href="https://github.com/haikallfikrii/Flow-Workspace#readme" target="_blank" rel="noopener"
+              >Read docs</a
+            >
+          </div>
+          <ol class="features">
+            <li>
+              <b>Storyboard first</b><span>Paste a brief, edit every shot, lock the good ones before spending credits.</span>
+            </li>
+            <li>
+              <b>Multi-account render</b><span>Personal, Client 1, Client 2 — one shot per free profile at a time.</span>
+            </li>
+            <li>
+              <b>Credit failover</b><span>When Flow says you’re out of credits, the same prompt continues on another profile.</span>
+            </li>
+            <li>
+              <b>Bound clips</b><span>Every take stores a media id and content hash so Join refuses swapped files.</span>
+            </li>
+            <li>
+              <b>Recover from Flow</b><span>Pull finished clips from Flow projects and match them back to shots.</span>
+            </li>
+            <li>
+              <b>Join in order</b><span>FFmpeg concat with faststart — storyboard order, not download chaos.</span>
+            </li>
+            <li>
+              <b>Local first</b><span>Projects, profiles and outputs live on your machine; you bring your own Google session.</span>
+            </li>
+          </ol>
         </div>
-
-        <ol class="capability-list">
-          <li class="capability reveal">
-            <span class="cap-num">1</span>
-            <div class="cap-content">
-              <h3>Storyboard planning</h3>
-              <p>Paste a brief and get editable shots with durations, cast, and scene notes before a single credit is spent.</p>
-            </div>
-          </li>
-          <li class="capability reveal">
-            <span class="cap-num">2</span>
-            <div class="cap-content">
-              <h3>Multi-account render</h3>
-              <p>Add multiple Google accounts. When one runs out of Flow credits, rendering continues on the next.</p>
-            </div>
-          </li>
-          <li class="capability reveal">
-            <span class="cap-num">3</span>
-            <div class="cap-content">
-              <h3>Credit-aware failover</h3>
-              <p>FarmFlow tracks credit usage across profiles and automatically parks exhausted accounts.</p>
-            </div>
-          </li>
-          <li class="capability reveal">
-            <span class="cap-num">4</span>
-            <div class="cap-content">
-              <h3>Clip binding</h3>
-              <p>Every rendered clip is tagged with a media ID and content hash. Join refuses swapped or corrupted files.</p>
-            </div>
-          </li>
-          <li class="capability reveal">
-            <span class="cap-num">5</span>
-            <div class="cap-content">
-              <h3>Recover from Flow</h3>
-              <p>Lost your session? Pull clips back from Flow's web UI with account credentials still on file.</p>
-            </div>
-          </li>
-          <li class="capability reveal">
-            <span class="cap-num">6</span>
-            <div class="cap-content">
-              <h3>Join into one video</h3>
-              <p>Stitch all your shots in order with a single click. Gaps, overlaps, and duplicates are caught before export.</p>
-            </div>
-          </li>
-          <li class="capability reveal">
-            <span class="cap-num">7</span>
-            <div class="cap-content">
-              <h3>Cross-platform</h3>
-              <p>Native Electron builds for Windows, macOS, and Linux. Your storyboards stay local on your machine.</p>
-            </div>
-          </li>
-        </ol>
       </section>
 
-      <!-- USE CASES -->
-      <section class="use-cases" id="use-cases">
-        <div class="section-intro reveal">
-          <h2>What can you make?</h2>
-          <p>Short-form videos from a single brief, rendered shot by shot across your accounts.</p>
-        </div>
-
-        <div class="use-tabs reveal" role="tablist" aria-label="Use case categories">
-          <button
-            class="tab active"
-            role="tab"
-            aria-selected="true"
-            aria-controls="panel-education"
-            id="tab-education"
-          >
-            Kids education
-          </button>
-          <button
-            class="tab"
-            role="tab"
-            aria-selected="false"
-            aria-controls="panel-explainer"
-            id="tab-explainer"
-          >
-            Product explainers
-          </button>
-          <button
-            class="tab"
-            role="tab"
-            aria-selected="false"
-            aria-controls="panel-social"
-            id="tab-social"
-          >
-            Social shorts
-          </button>
-        </div>
-
-        <div class="use-panels">
-          <div
-            class="use-panel active"
-            role="tabpanel"
-            id="panel-education"
-            aria-labelledby="tab-education"
-          >
-            <div class="use-grid">
-              <article class="use-card">
-                <h4>Animated stories</h4>
-                <p>Illustrated tales with narrated voiceover, scene by scene.</p>
-              </article>
-              <article class="use-card">
-                <h4>Science explainers</h4>
-                <p>Concepts broken into 8-second shots kids can follow.</p>
-              </article>
-              <article class="use-card">
-                <h4>Language lessons</h4>
-                <p>Vocabulary tied to visuals, one word per clip.</p>
-              </article>
-              <article class="use-card">
-                <h4>Math walkthroughs</h4>
-                <p>Step-by-step problems with animated diagrams.</p>
-              </article>
-            </div>
+      <section class="section" id="make">
+        <div class="wrap">
+          <div class="head">
+            <h2>What can you make?</h2>
+            <p class="lede">Ship short films from prompts — education, product, or social — without babysitting the browser.</p>
           </div>
-
-          <div
-            class="use-panel"
-            role="tabpanel"
-            id="panel-explainer"
-            aria-labelledby="tab-explainer"
-            hidden
-          >
-            <div class="use-grid">
-              <article class="use-card">
-                <h4>Feature demos</h4>
-                <p>Walk through your app's UI with generated scenes.</p>
-              </article>
-              <article class="use-card">
-                <h4>Launch films</h4>
-                <p>Announce a release with a short, polished video.</p>
-              </article>
-              <article class="use-card">
-                <h4>How-to guides</h4>
-                <p>Step-by-step tutorials from a single prompt.</p>
-              </article>
-              <article class="use-card">
-                <h4>Case studies</h4>
-                <p>Customer stories rendered as short documentaries.</p>
-              </article>
+          <div class="showcase" data-showcase>
+            <div class="bar">
+              <div class="tabs" role="tablist">
+                <button role="tab" aria-selected="true" data-tab="make">Make a film</button>
+                <button role="tab" aria-selected="false" data-tab="ops">Run the studio</button>
+              </div>
+              <div class="pager">
+                <span data-count>1 / 2</span>
+                <button type="button" data-prev aria-label="Previous" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+                </button>
+                <button type="button" data-next aria-label="Next">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div
-            class="use-panel"
-            role="tabpanel"
-            id="panel-social"
-            aria-labelledby="tab-social"
-            hidden
-          >
-            <div class="use-grid">
-              <article class="use-card">
-                <h4>Vertical ads</h4>
-                <p>9:16 clips ready for TikTok, Reels, and Shorts.</p>
-              </article>
-              <article class="use-card">
-                <h4>Hooks & variations</h4>
-                <p>Three openings for the same product, A/B tested.</p>
-              </article>
-              <article class="use-card">
-                <h4>Trend content</h4>
-                <p>Quick turnaround on timely topics.</p>
-              </article>
-              <article class="use-card">
-                <h4>UGC-style clips</h4>
-                <p>Generated footage that feels authentic.</p>
-              </article>
+            <div class="gallery" role="tabpanel" data-panel="make">
+              <figure>
+                <div class="tile"><span>Education</span></div>
+                <figcaption><b>Kids education</b><span>Hadith and classroom stories as short, wholesome 3D shots.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Product</span></div>
+                <figcaption><b>Product explainer</b><span>Feature beats, one shot each, joined into a launch film.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Social</span></div>
+                <figcaption><b>Social short</b><span>Hook → demo → CTA, rendered across accounts for speed.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Brand</span></div>
+                <figcaption><b>Brand film</b><span>Cast refs and consistency lock keep the look across hops.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Tutorial</span></div>
+                <figcaption><b>Tutorial series</b><span>Locked shots stay; only missing ones re-render.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Pitch</span></div>
+                <figcaption><b>Pitch deck film</b><span>Storyboard the deck, render the motion, join once.</span></figcaption>
+              </figure>
+            </div>
+
+            <div class="gallery" role="tabpanel" data-panel="ops" hidden>
+              <figure>
+                <div class="tile"><span>Plan</span></div>
+                <figcaption><b>Plan scenes</b><span>Brief → editable shot list with durations and cast tags.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Render</span></div>
+                <figcaption><b>Render on</b><span>Toggle which Google profiles take work.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Failover</span></div>
+                <figcaption><b>Auto-switch</b><span>Out-of-credit profiles park until daily reset.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Recover</span></div>
+                <figcaption><b>Recover from Flow</b><span>Import finished clips without spending new credits.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Bind</span></div>
+                <figcaption><b>Clip binding</b><span>Hash + media id stop duplicate joins.</span></figcaption>
+              </figure>
+              <figure>
+                <div class="tile"><span>Join</span></div>
+                <figcaption><b>Join all shots</b><span>Storyboard order, faststart MP4, scrubber that seeks.</span></figcaption>
+              </figure>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- FAQ -->
-      <section class="faq" id="faq">
-        <div class="section-intro reveal">
-          <h2>FAQ</h2>
-          <p>
-            Something else?
-            <a href="https://github.com/haikallfikrii/Flow-Workspace/issues" target="_blank" rel="noopener">Ask on GitHub.</a>
-          </p>
-        </div>
-
-        <div class="faq-list">
-          <details class="faq-item reveal">
-            <summary>
-              <span>What is FarmFlow?</span>
-              <span class="faq-icon" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-answer">
-              <p>FarmFlow is a desktop application that helps you plan, render, and join videos made with Google Flow. It manages multiple accounts, tracks credits, and stitches shots into a finished video.</p>
-            </div>
-          </details>
-
-          <details class="faq-item reveal">
-            <summary>
-              <span>How do I use multiple accounts?</span>
-              <span class="faq-icon" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-answer">
-              <p>Add Google accounts in settings. FarmFlow will render shots on the first account until credits run out, then automatically switch to the next. All accounts remain logged in locally.</p>
-            </div>
-          </details>
-
-          <details class="faq-item reveal">
-            <summary>
-              <span>Is this affiliated with Google?</span>
-              <span class="faq-icon" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-answer">
-              <p>No. FarmFlow is an independent, open-source project. It drives Google Flow's web UI using your own accounts and credentials. We are not affiliated with, endorsed by, or sponsored by Google.</p>
-            </div>
-          </details>
-
-          <details class="faq-item reveal">
-            <summary>
-              <span>What does "clip binding" mean?</span>
-              <span class="faq-icon" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-answer">
-              <p>Every clip rendered through FarmFlow is tagged with a unique media ID and content hash. When you join shots, FarmFlow verifies each file. If a clip has been swapped, corrupted, or duplicated, the join is blocked until you fix it.</p>
-            </div>
-          </details>
-
-          <details class="faq-item reveal">
-            <summary>
-              <span>Can I recover clips after a crash?</span>
-              <span class="faq-icon" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-answer">
-              <p>Yes. FarmFlow tracks which clips were rendered on which accounts. Use the "Recover from Flow" feature to pull completed clips back from Google Flow's web interface.</p>
-            </div>
-          </details>
-
-          <details class="faq-item reveal">
-            <summary>
-              <span>Which platforms are supported?</span>
-              <span class="faq-icon" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-answer">
-              <p>FarmFlow is built with Electron and runs on Windows (NSIS installer), macOS (Apple Silicon and Intel DMG), and Linux (AppImage).</p>
-            </div>
-          </details>
+      <section class="section" id="faq">
+        <div class="wrap split">
+          <div class="side">
+            <h2>FAQ</h2>
+            <p class="lede">
+              Something else?
+              <a href="https://github.com/haikallfikrii/Flow-Workspace/issues" target="_blank" rel="noopener">Ask on GitHub</a>.
+            </p>
+          </div>
+          <div class="faq">
+            <details>
+              <summary>What is FarmFlow?</summary>
+              <p>
+                A desktop app that storyboards videos and drives Google Flow through your own browser profiles — then joins
+                the clips into one file.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need a Google Flow account?</summary>
+              <p>
+                Yes. FarmFlow signs into Google in persistent profiles and uses your Flow credits. There is no unofficial API —
+                it clicks the same UI you would.
+              </p>
+            </details>
+            <details>
+              <summary>What happens when credits run out?</summary>
+              <p>
+                That profile is parked until the daily reset. The same stored prompt moves to another connected profile that
+                still has credits.
+              </p>
+            </details>
+            <details>
+              <summary>Which platforms are supported?</summary>
+              <p>Windows (NSIS), macOS (DMG), and Linux (AppImage). Build with the scripts in the repo or grab a GitHub release.</p>
+            </details>
+            <details>
+              <summary>Is FarmFlow affiliated with Google?</summary>
+              <p>No. Not affiliated with, endorsed by, or supported by Google.</p>
+            </details>
+            <details>
+              <summary>Is it open source?</summary>
+              <p>Yes — MIT licensed on GitHub.</p>
+            </details>
+          </div>
         </div>
       </section>
 
-      <!-- CLOSING CTA -->
-      <section class="closing reveal">
-        <h2>Built for makers who ship</h2>
-        <p>Open source. Cross-platform. Yours to extend.</p>
-        <div class="closing-actions">
-          <a
-            class="btn btn-primary-lg"
-            href="https://github.com/haikallfikrii/Flow-Workspace"
-            target="_blank"
-            rel="noopener"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-            </svg>
-            Star on GitHub
-          </a>
+      <section class="section star">
+        <div class="wrap">
+          <h2>Built in the open</h2>
+          <p class="lede">FarmFlow is free and MIT licensed. A star helps more people find it.</p>
+          <div class="actions">
+            <a class="btn solid" href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+                ></path>
+              </svg>
+              <span>Star on GitHub</span>
+            </a>
+          </div>
         </div>
       </section>
     </main>
 
-    <footer class="site-footer">
-      <div class="footer-brand">
-        <img src="./assets/mark.svg" alt="" width="24" height="24" />
-        <span>FarmFlow</span>
+    <footer>
+      <div class="wrap foot">
+        <a class="logo" href="./">
+          <img src="./assets/mark.svg" alt="" width="20" height="20" />
+          FarmFlow
+        </a>
+        <nav aria-label="Footer">
+          <a href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/haikallfikrii/Flow-Workspace/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/haikallfikrii/Flow-Workspace/issues" target="_blank" rel="noopener">Issues</a>
+        </nav>
+        <p class="fine">©2026 FarmFlow · MIT License</p>
       </div>
-      <nav class="footer-links" aria-label="Footer navigation">
-        <a href="https://github.com/haikallfikrii/Flow-Workspace" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/haikallfikrii/Flow-Workspace/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/haikallfikrii/Flow-Workspace/issues" target="_blank" rel="noopener">Issues</a>
-      </nav>
-      <p class="footer-tagline">Plan. Render. Join.</p>
     </footer>
 
     <script src="./main.js"></script>
