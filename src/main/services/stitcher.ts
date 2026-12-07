@@ -1,23 +1,22 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { constants as fsConstants, existsSync } from 'node:fs'
+import { access, mkdir, rm, writeFile } from 'node:fs/promises'
+import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
 
 /**
- * FFmpeg is expected on PATH rather than bundled.
+ * FFmpeg is resolved from PATH plus common install locations (Homebrew, etc).
  *
- * The prebuilt binaries on npm ship GPL builds, and shipping one inside an MIT
- * project would force the whole project's licence. Requiring a system install
- * keeps the repo's licensing clean and is normal for tools that shell out to
- * FFmpeg.
+ * Packaged Electron apps on macOS inherit a minimal Finder PATH that often
+ * omits `/opt/homebrew/bin`, so a brew-installed ffmpeg would look "missing"
+ * without this lookup. We still avoid bundling a GPL ffmpeg binary.
  */
 export class FfmpegMissingError extends Error {
   constructor() {
     super(
-      'FFmpeg was not found. Install it and make sure `ffmpeg` is on your PATH — on Windows: `winget install Gyan.FFmpeg`, macOS: `brew install ffmpeg`, Linux: your package manager.'
+      'FFmpeg was not found. Install it — on Windows: `winget install Gyan.FFmpeg`, macOS: `brew install ffmpeg`, Linux: your package manager — then restart FarmFlow.'
     )
     this.name = 'FfmpegMissingError'
   }
@@ -30,9 +29,34 @@ export class StitchError extends Error {
   }
 }
 
+let cachedBinary: string | null | undefined
+
+/** Absolute path (or bare command name) to ffmpeg, or null if unavailable. */
+export async function resolveFfmpeg(): Promise<string | null> {
+  if (cachedBinary !== undefined) return cachedBinary
+
+  ensureCommonBinDirsOnPath()
+
+  for (const candidate of ffmpegCandidatePaths()) {
+    if (!(await isRunnable(candidate))) continue
+    try {
+      await run(candidate, ['-version'], { timeout: 10_000 })
+      cachedBinary = candidate
+      return candidate
+    } catch {
+      /* try next */
+    }
+  }
+
+  cachedBinary = null
+  return null
+}
+
 export async function ffmpegVersion(): Promise<string | null> {
+  const bin = await resolveFfmpeg()
+  if (!bin) return null
   try {
-    const { stdout } = await run('ffmpeg', ['-version'], { timeout: 10_000 })
+    const { stdout } = await run(bin, ['-version'], { timeout: 10_000 })
     return stdout.split('\n')[0]?.trim() ?? 'ffmpeg'
   } catch {
     return null
@@ -61,7 +85,8 @@ export async function stitchClips({ clips, outputPath }: StitchRequest): Promise
     throw new StitchError(`${missing.length} shot file(s) are missing from disk. Re-render them and try again.`)
   }
 
-  if (!(await ffmpegVersion())) throw new FfmpegMissingError()
+  const ffmpeg = await resolveFfmpeg()
+  if (!ffmpeg) throw new FfmpegMissingError()
 
   await mkdir(join(outputPath, '..'), { recursive: true })
   await rm(outputPath, { force: true })
@@ -75,7 +100,7 @@ export async function stitchClips({ clips, outputPath }: StitchRequest): Promise
     // +faststart moves the moov atom to the front so the storyboard player
     // can seek without downloading the whole file first.
     await run(
-      'ffmpeg',
+      ffmpeg,
       ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', '-movflags', '+faststart', outputPath],
       {
         timeout: 10 * 60_000,
@@ -86,7 +111,7 @@ export async function stitchClips({ clips, outputPath }: StitchRequest): Promise
   } catch (copyError) {
     try {
       await run(
-        'ffmpeg',
+        ffmpeg,
         [
           '-y',
           '-f',
@@ -115,6 +140,56 @@ export async function stitchClips({ clips, outputPath }: StitchRequest): Promise
     }
   } finally {
     await rm(listPath, { force: true })
+  }
+}
+
+function ffmpegCandidatePaths(): string[] {
+  const home = process.env.HOME || process.env.USERPROFILE || ''
+  const fromEnv = (process.env.FARMFLOW_FFMPEG || process.env.FFMPEG_PATH || '').trim()
+
+  const macLinux = [
+    'ffmpeg',
+    '/opt/homebrew/bin/ffmpeg',
+    '/usr/local/bin/ffmpeg',
+    '/usr/bin/ffmpeg',
+    home ? join(home, '.local/bin/ffmpeg') : '',
+    '/opt/local/bin/ffmpeg'
+  ]
+
+  const windows = [
+    'ffmpeg.exe',
+    'ffmpeg',
+    join(process.env.ProgramFiles || 'C:\\Program Files', 'ffmpeg', 'bin', 'ffmpeg.exe'),
+    join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'ffmpeg', 'bin', 'ffmpeg.exe'),
+    home ? join(home, 'scoop', 'shims', 'ffmpeg.exe') : '',
+    join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe'),
+    'C:\\ffmpeg\\bin\\ffmpeg.exe'
+  ]
+
+  const list = process.platform === 'win32' ? windows : macLinux
+  return [fromEnv, ...list].filter(Boolean)
+}
+
+/** Prepend common package-manager bins so bare `ffmpeg` works in GUI launches. */
+function ensureCommonBinDirsOnPath(): void {
+  if (process.platform === 'win32') return
+
+  const extras = ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
+  const current = process.env.PATH || ''
+  const parts = current.split(delimiter).filter(Boolean)
+  const missing = extras.filter((dir) => !parts.includes(dir) && existsSync(dir))
+  if (missing.length === 0) return
+  process.env.PATH = [...missing, ...parts].join(delimiter)
+}
+
+async function isRunnable(bin: string): Promise<boolean> {
+  // Bare command names are resolved by execFile via PATH — always try them.
+  if (!bin.includes('/') && !bin.includes('\\')) return true
+  try {
+    await access(bin, fsConstants.X_OK)
+    return true
+  } catch {
+    return existsSync(bin)
   }
 }
 

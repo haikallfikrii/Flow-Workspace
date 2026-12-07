@@ -8,9 +8,8 @@ import { useWorkspaceStore } from '@/store/workspace-store'
 /**
  * Joins the rendered shots into one file, in storyboard order.
  *
- * FFmpeg is expected on PATH rather than bundled: the prebuilt npm binaries
- * are GPL, and shipping one inside an MIT project would force that licence on
- * the whole thing.
+ * Uses system FFmpeg (Homebrew / winget / apt). The main process also checks
+ * common install paths so macOS GUI launches still find brew's binary.
  */
 export function StitchBar({ plan }: { plan: ScenePlan }): ReactNode {
   const projects = useWorkspaceStore((state) => state.projects)
@@ -40,7 +39,7 @@ export function StitchBar({ plan }: { plan: ScenePlan }): ReactNode {
           <p className="text-sm text-ink">Join into one video</p>
           <p className="mt-0.5 text-2xs text-ink-faint">
             {ffmpeg && !ffmpeg.available
-              ? 'FFmpeg not found on PATH — install it to enable joining.'
+              ? 'FFmpeg not found. On Mac run: brew install ffmpeg — then restart FarmFlow.'
               : rendered === 0
                 ? 'No shots rendered yet.'
                 : `${rendered} of ${total} shots rendered · joined in storyboard order · duplicate clips are refused`}

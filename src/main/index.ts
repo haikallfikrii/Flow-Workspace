@@ -33,6 +33,10 @@ app.whenReady().then(async () => {
   await ensureAppDirectories()
   await store.load()
 
+  // GUI launches (Dock / Finder) get a tiny PATH; brew tools like ffmpeg live
+  // under /opt/homebrew/bin. Warm the resolver so stitch status is accurate.
+  void import('./services/stitcher').then(({ resolveFfmpeg }) => resolveFfmpeg())
+
   profiles.setHeadless(!store.settings.showBrowserWindow)
 
   handleMediaProtocol()
